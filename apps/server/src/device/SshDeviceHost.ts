@@ -392,10 +392,9 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
           [
             ...baseSshArgs(targetFor(config), { batchMode: "yes" }),
             ...identityArgs(config),
-            "-o",
-            "ExitOnForwardFailure=yes",
-            // A user's config could clear the -L forwards, which ssh would then never bind
-            // while still running the command that prints the marker.
+            // No ExitOnForwardFailure: it also covers ssh_config LocalForwards, which fail while
+            // another session holds their ports. A user's config could also clear the -L
+            // forwards, which ssh would then never bind while still printing the marker.
             "-o",
             "ClearAllForwardings=no",
             // Multiplexed clients exit after handing forwards to the master; own this connection.
@@ -443,10 +442,10 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
       ),
       Effect.forkIn(scope),
     );
-    // The reserved ports were free only for a moment, and another OS account may listen on one
-    // now. OpenSSH binds every -L listener before it starts the remote command, and with
-    // ExitOnForwardFailure it exits instead when one cannot bind. So nothing, not even a
-    // readiness probe, reaches the ports until the remote command reports in.
+    // OpenSSH binds every -L listener before it starts the remote command, so nothing, not even
+    // a readiness probe, reaches the ports until the remote command reports in. Without
+    // ExitOnForwardFailure (see above) a -L that failed to bind is only a warning, so another OS
+    // account listening on a reserved port could still receive the hub token.
     const forwardsHeld = yield* child.stdout.pipe(
       Stream.decodeText(),
       Stream.splitLines,
