@@ -80,12 +80,18 @@ export function SidebarDragBoundary(props: {
   label: string;
   visible: boolean;
   isDropTarget: boolean;
+  // Fork: a rule like the draft divider, so pinned threads read as their own
+  // block. While dragging the label replaces it.
+  rule?: boolean;
 }) {
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+      className={cn(
+        "pointer-events-none relative mx-0.5 -mb-px",
+        props.visible ? "h-6" : props.rule ? "h-3" : "h-0",
+      )}
     >
       {props.visible ? (
         <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
@@ -105,6 +111,9 @@ export function SidebarDragBoundary(props: {
             )}
           />
         </div>
+      ) : null}
+      {props.rule && !props.visible ? (
+        <div aria-hidden className="absolute inset-x-2 top-1/2 h-px bg-sidebar-border/60" />
       ) : null}
     </SortableSidebarMarker>
   );
