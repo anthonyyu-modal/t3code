@@ -272,7 +272,8 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
 
-const SETTINGS_SEARCH_ITEMS = [
+// Exported for forkSetting (fork).
+export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "storage-worktree-keep-when",
     targetId: "storage-worktrees",
@@ -895,7 +896,7 @@ const SETTINGS_SEARCH_ITEMS = [
     // oxlint-disable-next-line t3code/no-untranslated-copy -- anthonyyu-modal/t3code's own copy stays English (FORK.md)
     title: "Test notification",
     to: "/settings/general",
-    searchTerms: ["notification send test macos system settings allow permission"],
+    searchTerms: ["notification send test macos system settings allow permission fork"],
   },
   {
     id: "in-app-notifications",
