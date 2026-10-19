@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
+import { ThreadThumbnailSettings } from "./ThreadThumbnailSettings";
 import { NotificationSettings, TestNotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -1055,6 +1056,8 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <ThreadThumbnailSettings />
 
       <SettingsSection id="confirmations" title={gt`Confirmations`}>
         <SettingsRow
