@@ -841,6 +841,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isWoke,
     isActive: props.isActive,
     isSelected,
+    hasOpenPullRequest: pr?.state === "open",
   });
   const runStatus =
     status === "preparing" || status === "working"
