@@ -116,6 +116,24 @@ describe("withoutRemovedCheckout", () => {
   });
 });
 
+describe("shouldRecedeThreadListRow", () => {
+  it.each(["ready", "approval", "working", "waiting"] as const)(
+    "keeps a read %s thread with an open pull request prominent",
+    (status) => {
+      const input = {
+        status,
+        isUnread: false,
+        isWoke: false,
+        isActive: false,
+        isSelected: false,
+      };
+
+      expect(shouldRecedeThreadListRow({ ...input, hasOpenPullRequest: false })).toBe(true);
+      expect(shouldRecedeThreadListRow({ ...input, hasOpenPullRequest: true })).toBe(false);
+    },
+  );
+});
+
 describe("resolveThreadStatusPill", () => {
   const baseThread = {
     hasActionableProposedPlan: false,
@@ -492,6 +510,7 @@ describe("unseen completion with background work", () => {
         isWoke: false,
         isActive: false,
         isSelected: false,
+        hasOpenPullRequest: false,
       }),
     ).toBe(expected.receded);
     expect(isSidebarThreadWorking(thread)).toBe(expected.receded);
