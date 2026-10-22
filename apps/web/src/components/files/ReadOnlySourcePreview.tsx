@@ -10,7 +10,7 @@ import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
 import readOnlySourceCss from "./readOnlySourcePreview.css?inline";
-import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
+import { FILE_SOURCE_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
 import {
   type FileSelectionPlacement,
   FileSelectionToolbar,
@@ -19,6 +19,7 @@ import {
   resolveVisibleSelectionPlacement,
 } from "./FileSelectionToolbar";
 import { SourceSelection } from "./sourceSelection";
+import { useWordOccurrenceHighlights } from "./wordOccurrenceHighlights";
 
 export interface ReadOnlySourceQuoteSelection {
   readonly startLine: number;
@@ -47,7 +48,7 @@ function isEditableOrSearchTarget(event: Event) {
     );
 }
 
-const READ_ONLY_SOURCE_UNSAFE_CSS = FILE_LINK_REVEAL_UNSAFE_CSS + "\n" + readOnlySourceCss;
+const READ_ONLY_SOURCE_UNSAFE_CSS = FILE_SOURCE_UNSAFE_CSS + "\n" + readOnlySourceCss;
 
 export default function ReadOnlySourcePreview(props: {
   readonly name: string;
@@ -67,6 +68,7 @@ export default function ReadOnlySourcePreview(props: {
   const { text, onPostRender, onQuoteSelection } = props;
   const wrapper = useRef<HTMLDivElement>(null);
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
+  useWordOccurrenceHighlights(wrapper, () => text);
   const [selection] = useState(() => new SourceSelection());
   // CodeView only re-renders a reused item when its version changes; bump it as streaming or
   // refreshed files update text without remounting and losing scroll position.
