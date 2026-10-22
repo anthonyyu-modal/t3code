@@ -97,6 +97,8 @@ export const THREAD_SHELL_WIRE_POLICY = {
   latestVisibleMessage: "null",
   latestUserMessageAt: "null",
   latestUserAuthoredMessageAt: "null",
+  // Absent means the server predates the count, which keeps the thread out of Quick (fork).
+  userAuthoredMessageCount: "keep",
   hasActionableProposedPlan: { default: false },
   pendingBackgroundTasks: "empty-array",
   runningSubagentCount: "keep",

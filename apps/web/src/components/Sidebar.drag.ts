@@ -24,11 +24,16 @@ function offsetBy(y: number) {
 }
 type Row = Exclude<SidebarListItem, { kind: "marker" }>;
 type Layout = Parameters<SortingStrategy>[0];
+const SHELF_HEADERS = [
+  "quick-header",
+  "working-header",
+  "snoozed-header",
+  "settled-header",
+] as const;
 const isShelfHeader = (item: SidebarListItem | undefined) =>
-  item?.kind === "marker" &&
-  (item.marker === "working-header" ||
-    item.marker === "snoozed-header" ||
-    item.marker === "settled-header");
+  item?.kind === "marker" && (SHELF_HEADERS as readonly SidebarListMarker[]).includes(item.marker);
+const isCardSection = (section: SidebarSection) =>
+  section === "pinned" || section === "active" || section === "quick" || section === "working";
 
 const endsSection = (item: SidebarListItem) =>
   item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
@@ -184,6 +189,7 @@ export function createSidebarSortingStrategy(input: {
   settledExpanded: boolean;
   settledVisibleCount?: number;
   routeThreadKey?: string | null;
+  quickThreadCount?: number;
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
@@ -211,6 +217,7 @@ export function createSidebarSortingStrategy(input: {
     const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
       active: [],
+      quick: [],
       working: [],
       snoozed: [],
       settled: [],
@@ -229,8 +236,7 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "thread" && item.hidden) continue;
       // Rows under a group heading have their own height.
       if (item.kind === "thread" && item.group === undefined) {
-        if (item.section === "pinned" || item.section === "active" || item.section === "working")
-          cardHeight ??= rects[index]?.height;
+        if (isCardSection(item.section)) cardHeight ??= rects[index]?.height;
         else slimHeight ??= rects[index]?.height;
       }
       // A heading whose last listed member is leaving has no row after the drop.
@@ -296,6 +302,15 @@ export function createSidebarSortingStrategy(input: {
     projected.push(...groups.pinned);
     marker("pinned-divider");
     section("active");
+    // Like Snoozed below: dragging out the shelf's last thread removes its header.
+    if (
+      groups.quick.length > 0 ||
+      ((active.section !== "quick" || (input.quickThreadCount ?? 0) > 1) &&
+        items.some((item) => item.kind === "marker" && item.marker === "quick-header"))
+    ) {
+      marker("quick-header");
+      projected.push(...groups.quick);
+    }
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
       marker("working-header");
       projected.push(...groups.working);
@@ -314,9 +329,7 @@ export function createSidebarSortingStrategy(input: {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
       const fallback =
-        item.kind === "thread" &&
-        item.group === undefined &&
-        (item.section === "pinned" || item.section === "active" || item.section === "working")
+        item.kind === "thread" && item.group === undefined && isCardSection(item.section)
           ? cardHeight
           : slimHeight;
       const moved =

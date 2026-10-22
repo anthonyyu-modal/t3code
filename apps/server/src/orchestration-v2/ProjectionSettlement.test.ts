@@ -354,6 +354,65 @@ it.effect(
     }).pipe(Effect.provide(layerSql)),
 );
 
+it.effect(
+  "sql: userAuthoredMessageCount and the resuming time count only what the user wrote",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = yield* createThread("agent-woken");
+      yield* createRun(threadId);
+      const message = (
+        id: string,
+        createdBy: "user" | "agent",
+        creationSource: "web" | "mcp" | "provider",
+        at: DateTime.Utc,
+      ) =>
+        store.apply({
+          id: EventId.make(`event:settlement:${id}`),
+          type: "message.updated",
+          threadId,
+          occurredAt: at,
+          payload: {
+            createdBy,
+            creationSource,
+            id: MessageId.make(`message:settlement:${id}`),
+            threadId,
+            runId: null,
+            nodeId: null,
+            role: "user",
+            text: id,
+            attachments: [],
+            streaming: false,
+            createdAt: at,
+            updatedAt: at,
+          },
+        });
+      const written = DateTime.subtract(now, { hours: 2 });
+      const sent = DateTime.subtract(now, { hours: 1 });
+      yield* message("written", "user", "web", written);
+      yield* message("sent", "agent", "mcp", sent);
+      yield* message("notification", "agent", "provider", now);
+
+      const [candidate] = yield* store.getSettlementCandidates(threadId);
+      assert.isDefined(candidate);
+      assert.equal(DateTime.formatIso(candidate.latestUserMessageAt!), DateTime.formatIso(now));
+      assert.equal(
+        DateTime.formatIso(candidate.latestResumingMessageAt!),
+        DateTime.formatIso(sent),
+      );
+      const shellThread = (yield* store.getShellSnapshot()).threads.find(
+        (thread) => thread.id === threadId,
+      );
+      assert.equal(
+        DateTime.formatIso(shellThread!.latestUserAuthoredMessageAt!),
+        DateTime.formatIso(written),
+      );
+      assert.equal(shellThread!.userAuthoredMessageCount, 1);
+      yield* message("follow-up", "user", "web", now);
+      assert.equal((yield* store.getThreadShell(threadId))?.userAuthoredMessageCount, 2);
+    }).pipe(Effect.provide(layerSql)),
+);
+
 const pullRequestLink = (number: number) => ({
   host: "github.com",
   repository: "owner/repository",

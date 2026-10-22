@@ -206,8 +206,23 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
   args.isSorting ? defaultAnimateLayoutChanges(args) : false;
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
+// Quick (fork) holds Active threads under the user's size limit: its rows can be pinned or settled
+// by dragging, but nothing drops into it or reorders into Active, since size decides membership.
 
-export type SidebarSection = ThreadListSection;
+export type SidebarSection = ThreadListSection | "quick";
+
+/** Whether an Active thread is small enough for the Quick shelf; null turns the shelf off. */
+export function isQuickSidebarThread(
+  thread: Pick<SidebarThreadSummary, "userAuthoredMessageCount" | "group">,
+  maxMessages: number | null,
+): boolean {
+  // Servers that predate the count leave it out; their threads stay in Active. A group stays
+  // together in Active, the same way upstream keeps grouped threads out of Working.
+  if (maxMessages === null || thread.userAuthoredMessageCount === undefined || thread.group) {
+    return false;
+  }
+  return thread.userAuthoredMessageCount <= maxMessages;
+}
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
@@ -216,6 +231,7 @@ export type SidebarListMarker =
   | "active-placeholder"
   | "settled-placeholder"
   | "pinned-divider"
+  | "quick-header"
   | "working-header"
   | "snoozed-header"
   | "settled-header";
@@ -254,6 +270,7 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
     const item = items[i]!;
     if (item.kind !== "marker") continue;
     if (item.marker === "pinned-divider") section = "active";
+    else if (item.marker === "quick-header") section = "quick";
     else if (item.marker === "working-header") section = "working";
     else if (item.marker === "snoozed-header") section = "snoozed";
     else if (item.marker === "settled-header") section = "settled";
@@ -329,7 +346,7 @@ export function resolveSidebarDropTarget(
   }
   const moved = [...rest.slice(0, at), ...block, ...rest.slice(at)];
   const section = sectionAtSidebarSlot(moved, at);
-  if (section === "working" || section === "snoozed") return null;
+  if (section === "quick" || section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
@@ -341,6 +358,7 @@ export function resolveSidebarDropTarget(
     if (item.kind === "marker") {
       if (item.marker === "pinned-divider") currentSection = "active";
       else if (
+        item.marker === "quick-header" ||
         item.marker === "working-header" ||
         item.marker === "snoozed-header" ||
         item.marker === "settled-header"
@@ -468,9 +486,12 @@ export function resolveSidebarDropVerb(
   from: SidebarSection,
   to: SidebarSection | null,
 ): SidebarDropVerb | null {
-  if (to === null || to === from || to === "working" || to === "snoozed") return null;
+  if (to === null || to === from || to === "quick" || to === "working" || to === "snoozed") {
+    return null;
+  }
   if (to === "pinned") return "pin";
   if (to === "settled") return "settle";
+  if (from === "quick") return null;
   if (from === "pinned") return "unpin";
   if (from === "settled") return "unsettle";
   return "wake";
@@ -600,6 +621,7 @@ export function planSidebarThreadDrop(input: {
   // An unpinned member of a pinned group has a section other than its row's. Without this, a
   // drop back on its own place would pin it.
   if (activeSection === "working" || target.stays) return { kind: "none" };
+  if (activeSection === "quick" && target.section === "active") return { kind: "none" };
   if (input.supportsSettlement === false && (target.section === "settled" || activeSettled)) {
     return { kind: "none" };
   }

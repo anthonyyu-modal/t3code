@@ -43,7 +43,9 @@ function layout(
       item.kind === "group" || (item.kind === "thread" && item.group !== undefined)
         ? 36 * scale
         : item.kind === "thread"
-          ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
+          ? (item.section === "pinned" || item.section === "active" || item.section === "quick"
+              ? cardHeight
+              : 36) * scale
           : boundary
             ? 24 * scale
             : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
@@ -479,6 +481,40 @@ describe("sidebar drag projection", () => {
       index < 5 ? rect : { ...rect, top: rect.top + 300, bottom: rect.bottom + 300 },
     );
     expect(strategy({ ...args, rects, index: 5 })?.y).toBe(0);
+  });
+
+  describe("Quick shelf (fork)", () => {
+    const items = [
+      pinnedHeader,
+      thread("p", "pinned"),
+      divider,
+      thread("a", "active"),
+      marker("quick-header"),
+      thread("q", "quick"),
+      settledHeader,
+      thread("s", "settled"),
+    ];
+
+    it("removes the Quick header when its last thread is pinned", () => {
+      const result = preview(
+        { items, settledOrder: [], settledExpanded: true, quickThreadCount: 1 },
+        "q",
+        "p",
+      );
+      expect(result.get("p")?.y).toBe(83);
+      expect(result.get(sidebarMarkerId("quick-header"))?.scaleY).toBe(0);
+      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(-33);
+    });
+
+    it("keeps the header of a collapsed shelf that still holds other threads", () => {
+      const result = preview(
+        { items, settledOrder: [], settledExpanded: true, quickThreadCount: 2 },
+        "q",
+        "p",
+      );
+      expect(result.get(sidebarMarkerId("quick-header"))).toEqual({ ...stationary, y: 83 });
+      expect(result.get(sidebarMarkerId("settled-header"))?.y).toBe(0);
+    });
   });
 });
 

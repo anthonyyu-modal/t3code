@@ -9,6 +9,7 @@ import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
   useResizeImageAttachments,
 } from "../../hooks/useResizeImageAttachments";
+import { QuickThreadsSettings } from "./QuickThreadsSettings";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
@@ -1055,6 +1056,8 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+
+        <QuickThreadsSettings />
       </SettingsSection>
 
       <ThreadThumbnailSettings />
