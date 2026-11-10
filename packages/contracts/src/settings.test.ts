@@ -172,6 +172,13 @@ describe("resolveIdleCompaction", () => {
   });
 });
 
+// The fork's in-app system notifications must stay opt-in for existing settings files.
+describe("ClientSettings notifications", () => {
+  it("keeps in-app system notifications off when existing settings omit them", () => {
+    expect(decodeClientSettings({}).inAppSystemNotificationsEnabled).toBe(false);
+  });
+});
+
 describe("ClientSettings quit confirmation", () => {
   it.each([
     [true, "hold"],

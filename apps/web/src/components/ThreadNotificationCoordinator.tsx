@@ -89,6 +89,11 @@ export function startThreadNotifications(
       visitedAtMs: number;
     }
   >();
+  // Focused notifications stay off the dock badge so focus events leave them in Notification Center.
+  const mirrored = new Map<
+    string,
+    { environmentId: EnvironmentId; threadId: ThreadId; notification: Notification }
+  >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
   let scopedProjectKeys: ReadonlySet<string> | null = null;
@@ -120,6 +125,16 @@ export function startThreadNotifications(
     entry.notification.close();
     pending.delete(tag);
     setNotificationBadge(pending.size);
+  };
+  const closeMirroredTag = (tag: string) => {
+    const entry = mirrored.get(tag);
+    if (!entry) return;
+    mirrored.delete(tag);
+    entry.notification.close();
+  };
+  const clearMirrored = () => {
+    for (const { notification } of mirrored.values()) notification.close();
+    mirrored.clear();
   };
   // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
   const openToasts = new Map<string, Array<ToastId>>();
@@ -170,11 +185,68 @@ export function startThreadNotifications(
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);
+    for (const [tag, entry] of mirrored) {
+      if (!shouldClose(threadKey(entry))) continue;
+      entry.notification.close();
+      mirrored.delete(tag);
+    }
   };
   const clearPending = () => {
     for (const { notification } of pending.values()) notification.close();
     pending.clear();
     setNotificationBadge(0);
+  };
+
+  const showSystemNotification = (
+    environmentId: EnvironmentId,
+    thread: EnvironmentThreadShell,
+    title: string,
+    kind: ThreadNotificationKind,
+    options: { readonly badged: boolean },
+  ) => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const threadRef = { environmentId, threadId: thread.id };
+    const windows = isWindowsPlatform(navigator.platform);
+    const tag = threadNotificationTag(environmentId, thread.id);
+    const key = threadKey(threadRef);
+    closeMirroredTag(tag);
+    try {
+      const notification = new Notification(title, {
+        body: thread.title,
+        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+        // trackNotification closes the thread's previous one instead.
+        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
+        silent: true,
+        // Windows drops clicks after a toast moves into Notification Center.
+        requireInteraction: kind === "completion" && windows,
+      });
+      if (options.badged) {
+        trackNotification(environmentId, thread, notification);
+      } else {
+        mirrored.set(tag, { environmentId, threadId: thread.id, notification });
+        notification.addEventListener(
+          "close",
+          () => {
+            if (mirrored.get(tag)?.notification === notification) mirrored.delete(tag);
+          },
+          { once: true },
+        );
+      }
+      notification.addEventListener("click", () => {
+        if (mirrored.get(tag)?.notification === notification) mirrored.delete(tag);
+        notification.close();
+        closeToasts((open) => open === key);
+        if (revealThreadPopout(threadRef)) return;
+        window.focus();
+        void window.desktopBridge?.revealWindow().catch(() => undefined);
+        void router.navigate({
+          to: "/$environmentId/$threadId",
+          params: { environmentId, threadId: thread.id },
+        });
+      });
+    } catch {
+      // Some browsers expose Notification but reject desktop presentation.
+    }
   };
 
   const present = (
@@ -191,8 +263,12 @@ export function startThreadNotifications(
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    const { notificationMode, inAppNotificationsEnabled, notificationsOnlyWhenNeeded } =
-      getClientSettings();
+    const {
+      notificationMode,
+      inAppNotificationsEnabled,
+      inAppSystemNotificationsEnabled,
+      notificationsOnlyWhenNeeded,
+    } = getClientSettings();
     // Only when needed quiets sounds and system notifications for finished turns; toasts are their own setting.
     const mode =
       kind === "completion" &&
@@ -220,16 +296,17 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
+    const focused = document.visibilityState === "visible" && document.hasFocus();
     if (
       inAppNotificationsEnabled &&
-      document.visibilityState === "visible" &&
-      document.hasFocus() &&
+      focused &&
       // The main window has only a placeholder for a popped-out thread.
       (active.environmentId !== environmentId ||
         active.threadId !== thread.id ||
         isThreadPoppedOut(threadRef))
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
+      const tag = threadNotificationTag(environmentId, thread.id);
       const toastId: ToastId = toastManager.add({
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
@@ -254,6 +331,7 @@ export function startThreadNotifications(
           children: m(msg("Open thread")),
           onClick: () => {
             toastManager.close(toastId);
+            closeMirroredTag(tag);
             if (revealThreadPopout(threadRef)) return;
             void router.navigate({
               to: "/$environmentId/$threadId",
@@ -263,41 +341,16 @@ export function startThreadNotifications(
         },
       });
       openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
+      if (
+        inAppSystemNotificationsEnabled &&
+        (kind !== "completion" || !notificationsOnlyWhenNeeded)
+      ) {
+        showSystemNotification(environmentId, thread, title, kind, { badged: false });
+      }
       return;
     }
-    if (
-      !hasDesktopNotifications(mode) ||
-      (document.visibilityState === "visible" && document.hasFocus()) ||
-      typeof Notification === "undefined" ||
-      Notification.permission !== "granted"
-    )
-      return;
-    const windows = isWindowsPlatform(navigator.platform);
-    const tag = threadNotificationTag(environmentId, thread.id);
-    try {
-      const notification = new Notification(title, {
-        body: thread.title,
-        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
-        // trackNotification closes the thread's previous one instead.
-        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
-        silent: true,
-        // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && windows,
-      });
-      trackNotification(environmentId, thread, notification);
-      notification.addEventListener("click", () => {
-        notification.close();
-        if (revealThreadPopout(threadRef)) return;
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        void router.navigate({
-          to: "/$environmentId/$threadId",
-          params: { environmentId, threadId: thread.id },
-        });
-      });
-    } catch {
-      // Some browsers expose Notification but reject desktop presentation.
-    }
+    if (!hasDesktopNotifications(mode) || focused) return;
+    showSystemNotification(environmentId, thread, title, kind, { badged: true });
   };
 
   const observeThreads = (
@@ -472,6 +525,11 @@ export function startThreadNotifications(
       pending.delete(tag);
     }
     if (count !== pending.size) setNotificationBadge(pending.size);
+    for (const [tag, entry] of mirrored) {
+      if (activeIds.has(entry.environmentId)) continue;
+      entry.notification.close();
+      mirrored.delete(tag);
+    }
   };
 
   // Listeners that only exist for some notification modes, rebuilt when the mode changes.
@@ -537,6 +595,8 @@ export function startThreadNotifications(
   ];
   const onSettings = () => {
     syncProjectScope();
+    const { inAppNotificationsEnabled, inAppSystemNotificationsEnabled } = getClientSettings();
+    if (!inAppNotificationsEnabled || !inAppSystemNotificationsEnabled) clearMirrored();
     applyMode();
     syncEnvironments();
   };
@@ -565,6 +625,7 @@ export function startThreadNotifications(
     unsubscribeRoute();
     for (const entry of watched.values()) entry.unsubscribe();
     watched.clear();
+    clearMirrored();
     stopModeListeners();
     closeToasts(() => true);
   };

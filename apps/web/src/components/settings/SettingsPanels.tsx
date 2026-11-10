@@ -2,7 +2,11 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { ThreadThumbnailSettings } from "./ThreadThumbnailSettings";
-import { NotificationSettings, TestNotificationSettings } from "./NotificationSettings";
+import {
+  InAppSystemNotificationSettings,
+  NotificationSettings,
+  TestNotificationSettings,
+} from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import {
@@ -540,6 +544,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
       : []),
+    ...(settings.inAppSystemNotificationsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.inAppSystemNotificationsEnabled
+      ? ["System notifications for in-app alerts"]
+      : []),
     ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? [gt`Project Grouping`]
       : []),
@@ -742,6 +750,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       hostRequestNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.hostRequestNotificationsEnabled,
       inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       notificationsOnlyWhenNeeded: DEFAULT_UNIFIED_SETTINGS.notificationsOnlyWhenNeeded,
+      inAppSystemNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppSystemNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
       sharedPanelWidth: DEFAULT_UNIFIED_SETTINGS.sharedPanelWidth,
@@ -922,11 +931,21 @@ export function GeneralSettingsPanel() {
           control={
             <Switch
               checked={settings.inAppNotificationsEnabled}
-              onCheckedChange={(checked) => updateSettings({ inAppNotificationsEnabled: checked })}
+              onCheckedChange={(checked) =>
+                updateSettings(
+                  checked
+                    ? { inAppNotificationsEnabled: true }
+                    : {
+                        inAppNotificationsEnabled: false,
+                        inAppSystemNotificationsEnabled: false,
+                      },
+                )
+              }
               aria-label={gt`In-app notifications`}
             />
           }
         />
+        <InAppSystemNotificationSettings />
         {isElectron ? (
           <SettingsRow
             {...setting("host-request-notifications")}
