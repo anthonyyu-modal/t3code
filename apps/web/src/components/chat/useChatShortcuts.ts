@@ -92,9 +92,10 @@ function sideChatOwnerFor(target: EventTarget | null): Element | null {
 interface ChatShortcutsInput {
   readonly enabled: boolean;
   /**
-   * A side chat inside another chat handles its pane's find and queue, composer chords, and
-   * the popups it portals out via a capture listener on `window`, while keeping Escape find
-   * dismissal on its pane and leaving non-composer window shortcuts to the outer chat.
+   * A side chat inside another chat handles its pane's find and queue, citing a selection,
+   * composer chords, and the popups it portals out via a capture listener on `window`, while
+   * keeping Escape find dismissal on its pane and leaving non-composer window shortcuts to the
+   * outer chat.
    */
   readonly embedded?: boolean;
   readonly composerElement?: HTMLElement | null;
@@ -141,6 +142,45 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (event.defaultPrevented && terminalFocusOwner === null) return;
     const shortcutContext = input.getShortcutContext(event.target);
 
+    // Shortcuts run ahead of type-to-focus, so single-key bindings such as a cite key work.
+    const command = resolveChatShortcutCommand(event, keybindings, input.scriptKeybindings, {
+      context: shortcutContext,
+    });
+    const isBlockedByOpenLayer =
+      command === "rightPanel.close" ||
+      command === "rightPanel.toggle" ||
+      command === "terminal.toggle";
+    if (
+      command &&
+      !(inSideChatPane && !SIDE_CHAT_PANE_COMMANDS.has(command)) &&
+      !isRightPanelShortcutBlockedByContextMenu(command) &&
+      !(isBlockedByOpenLayer && document.querySelector(OPEN_LAYER) !== null) &&
+      // Escape dismisses any open layer, the narrow right panel sheet included, before it stops.
+      !(
+        command === "thread.stop" &&
+        event.key === "Escape" &&
+        document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null
+      )
+    ) {
+      const run =
+        input.commands[command] ??
+        composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
+        input.fallback(command);
+      if (run && !inSideChatPane) popupOwner = null;
+      const handled = run?.({ event, terminalFocusOwner });
+      // While a terminal owns focus, its cycling chords never reach it, even when the handler declines.
+      if (
+        run &&
+        (handled !== false ||
+          (terminalFocusOwner !== null &&
+            (command === "terminal.previous" || command === "terminal.next")))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
+
     if (
       !inSideChatPane &&
       !shortcutContext.terminalFocus &&
@@ -150,41 +190,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     ) {
       event.preventDefault();
       event.stopPropagation();
-      return;
     }
-
-    const command = resolveChatShortcutCommand(event, keybindings, input.scriptKeybindings, {
-      context: shortcutContext,
-    });
-    if (!command || (inSideChatPane && !SIDE_CHAT_PANE_COMMANDS.has(command))) return;
-    if (isRightPanelShortcutBlockedByContextMenu(command)) return;
-    const isBlockedByOpenLayer =
-      command === "rightPanel.close" ||
-      command === "rightPanel.toggle" ||
-      command === "terminal.toggle";
-    if (isBlockedByOpenLayer && document.querySelector(OPEN_LAYER) !== null) return;
-    // Escape dismisses any open layer, the narrow right panel sheet included, before it stops.
-    if (
-      command === "thread.stop" &&
-      event.key === "Escape" &&
-      document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null
-    )
-      return;
-    const run =
-      input.commands[command] ??
-      composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
-      input.fallback(command);
-    if (!run) return;
-    if (!inSideChatPane) popupOwner = null;
-    const handled = run({ event, terminalFocusOwner });
-    if (
-      handled === false &&
-      (terminalFocusOwner === null ||
-        (command !== "terminal.previous" && command !== "terminal.next"))
-    )
-      return;
-    event.preventDefault();
-    event.stopPropagation();
   });
   const dismissFind = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -213,9 +219,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     let run: ChatShortcutHandler | undefined;
     if (command && SIDE_CHAT_OWN_COMMANDS.has(command)) run = input.commands[command];
     else if (
-      command &&
-      (isInsideComposerFloatingLayer(event.target) ||
-        (event.target instanceof Node && composerElement?.contains(event.target)))
+      command === "composer.citeSelection" ||
+      (command &&
+        (isInsideComposerFloatingLayer(event.target) ||
+          (event.target instanceof Node && composerElement?.contains(event.target))))
     ) {
       run = composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command];
     }
