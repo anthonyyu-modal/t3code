@@ -38,6 +38,7 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
+import { isReadOnlyOrTranslocatedMacPath } from "../electron/MacZipUpdater.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m, onLocaleChange } from "../i18n/messages.ts";
 import * as IpcChannels from "../ipc/channels.ts";
@@ -376,6 +377,7 @@ function getAutoUpdateDisabledReason(args: {
   isDevelopment: boolean;
   isPackaged: boolean;
   platform: NodeJS.Platform;
+  appPath?: string | undefined;
   appImage?: string | undefined;
   isDebPackage: boolean;
   manualInstall: boolean;
@@ -395,6 +397,13 @@ function getAutoUpdateDisabledReason(args: {
     return "Automatic updates are disabled by the T3CODE_DISABLE_AUTO_UPDATE setting.";
   }
   if (args.manualInstall) return null;
+  if (
+    args.platform === "darwin" &&
+    args.appPath !== undefined &&
+    isReadOnlyOrTranslocatedMacPath(args.appPath)
+  ) {
+    return "Move T3 Code to Applications to enable automatic updates.";
+  }
   if (args.platform === "linux" && !args.appImage && !args.isDebPackage) {
     return m(
       msg(
@@ -531,6 +540,7 @@ export const make = Effect.gen(function* () {
         isDevelopment: environment.isDevelopment,
         isPackaged: environment.isPackaged,
         platform: environment.platform,
+        appPath: environment.appPath,
         appImage: Option.getOrUndefined(config.appImagePath),
         isDebPackage,
         manualInstall,
