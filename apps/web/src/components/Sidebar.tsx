@@ -82,7 +82,14 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ArrowUpLeftIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
+import {
+  ArrowUpLeftIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  MessagesSquareIcon,
+  CheckIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -93,6 +100,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  Fragment,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
@@ -1565,6 +1573,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+
+  // Side chats follow their visible parent without joining its group or the shelf counts.
+  const activeSideChat = useRightPanelStore((state) => {
+    const surface = selectActiveRightPanelSurface(state.byThreadKey, routeThreadRef);
+    return surface?.kind === "thread" ? surface.threadId : null;
+  });
+  const sideChats = new Map<string, EnvironmentThreadShell[]>();
+  for (const child of threads) {
+    const parent = child.lineage.parentThreadId;
+    if (
+      !child.lineage.sideChat ||
+      parent === null ||
+      child.archivedAt !== null ||
+      child.deletedAt != null ||
+      child.settledOverride === "settled" ||
+      effectiveSnoozed(child, { now: snoozeNow })
+    )
+      continue;
+    const key = scopedThreadKey(scopeThreadRef(child.environmentId, parent));
+    const siblings = sideChats.get(key);
+    if (siblings) siblings.push(child);
+    else sideChats.set(key, [child]);
+  }
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
@@ -4158,119 +4189,175 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           : isCard
                             ? "card"
                             : "slim";
+                      const children =
+                        isCard && !outline?.collapsed ? sideChats.get(threadKey) : undefined;
                       return (
-                        <MemoSortableThreadRow
-                          key={threadKey}
-                          sortableId={threadKey}
-                          contextDrag={isContextDrag}
-                          sortableDisabled={
-                            renamingThreadKey === threadKey ||
-                            !draggableThreadKeys.has(threadKey) ||
-                            optimisticDrop !== null
-                          }
-                          thread={thread}
-                          variant={rowVariant}
-                          lastInGroup={
-                            branch?.last ??
-                            (outline?.collapsed === true || outline?.members.at(-1) === thread)
-                          }
-                          forkDepth={branch?.depth}
-                          groupContinues={branch?.groupContinues}
-                          parentContinues={branch?.parentContinues}
-                          followsGroupDrag={outline !== undefined && outline === draggedOutline}
-                          dragInGroup={
-                            dragState?.activeKey === threadKey && !isContextDrag
-                              ? dragState.targetSection !== "settled" &&
-                                dragState.targetGroup !== null
-                              : null
-                          }
-                          activeGroup={outline?.active}
-                          groupTint={
-                            groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
-                          }
-                          layout={rowLayout}
-                          section={section}
-                          navigationParent={
-                            branch?.parentKey ??
-                            outline?.id ??
-                            folderRow ??
-                            (section === "quick" ||
-                            section === "working" ||
-                            section === "snoozed" ||
-                            section === "settled"
-                              ? `shelf:${section}`
-                              : undefined)
-                          }
-                          variantAction={
-                            section === "snoozed"
-                              ? "unsnooze"
-                              : section === "settled"
-                                ? "unsettle"
-                                : "settle"
-                          }
-                          settlementSupported={serverConfigs.has(thread.environmentId)}
-                          snoozeSupported={serverConfigs.has(thread.environmentId)}
-                          pinningSupported={serverConfigs.has(thread.environmentId)}
-                          multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
-                          isPinned={thread.pinnedAt != null}
-                          dropVerb={
-                            dragState?.activeKey === threadKey
-                              ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
-                              : null
-                          }
-                          dragOverPinned={
-                            dragState?.activeKey === threadKey && dragTargetSection === "pinned"
-                          }
-                          sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
-                          snoozedUntil={
-                            section === "snoozed" && !outline?.sharedWakeAt
-                              ? (thread.snoozedUntil ?? null)
-                              : null
-                          }
-                          wokeAt={threadWokeAt(thread, { now: snoozeNow })}
-                          isActive={routeRowThreadKey === threadKey}
-                          revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
-                          isRouteThread={routeThreadKey === threadKey}
-                          readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
-                          jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
-                          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
-                          environmentMachine={
-                            environmentMachineById.get(thread.environmentId) ?? "server"
-                          }
-                          project={
-                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
-                          }
-                          projectIconFallbacks={projectIconFallbacksByKey.get(
-                            `${thread.environmentId}:${thread.projectId}`,
-                          )}
-                          projectDisplayName={
-                            projectDisplayNameByKey.get(
+                        <Fragment key={threadKey}>
+                          <MemoSortableThreadRow
+                            sortableId={threadKey}
+                            contextDrag={isContextDrag}
+                            sortableDisabled={
+                              renamingThreadKey === threadKey ||
+                              !draggableThreadKeys.has(threadKey) ||
+                              optimisticDrop !== null
+                            }
+                            thread={thread}
+                            variant={rowVariant}
+                            lastInGroup={
+                              branch?.last ??
+                              (outline?.collapsed === true || outline?.members.at(-1) === thread)
+                            }
+                            forkDepth={branch?.depth}
+                            groupContinues={branch?.groupContinues}
+                            parentContinues={branch?.parentContinues}
+                            followsGroupDrag={outline !== undefined && outline === draggedOutline}
+                            dragInGroup={
+                              dragState?.activeKey === threadKey && !isContextDrag
+                                ? dragState.targetSection !== "settled" &&
+                                  dragState.targetGroup !== null
+                                : null
+                            }
+                            activeGroup={outline?.active}
+                            groupTint={
+                              groupTintEnabled ? groupIconColor(outline?.group.icon) : undefined
+                            }
+                            layout={rowLayout}
+                            section={section}
+                            navigationParent={
+                              branch?.parentKey ??
+                              outline?.id ??
+                              folderRow ??
+                              (section === "quick" ||
+                              section === "working" ||
+                              section === "snoozed" ||
+                              section === "settled"
+                                ? `shelf:${section}`
+                                : undefined)
+                            }
+                            variantAction={
+                              section === "snoozed"
+                                ? "unsnooze"
+                                : section === "settled"
+                                  ? "unsettle"
+                                  : "settle"
+                            }
+                            settlementSupported={serverConfigs.has(thread.environmentId)}
+                            snoozeSupported={serverConfigs.has(thread.environmentId)}
+                            pinningSupported={serverConfigs.has(thread.environmentId)}
+                            multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
+                            isPinned={thread.pinnedAt != null}
+                            dropVerb={
+                              dragState?.activeKey === threadKey
+                                ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
+                                : null
+                            }
+                            dragOverPinned={
+                              dragState?.activeKey === threadKey && dragTargetSection === "pinned"
+                            }
+                            sweepAction={
+                              actionSweep?.keys.has(threadKey) ? actionSweep.action : null
+                            }
+                            snoozedUntil={
+                              section === "snoozed" && !outline?.sharedWakeAt
+                                ? (thread.snoozedUntil ?? null)
+                                : null
+                            }
+                            wokeAt={threadWokeAt(thread, { now: snoozeNow })}
+                            isActive={routeRowThreadKey === threadKey}
+                            revealRef={
+                              routeRowThreadKey === threadKey ? revealActiveRow : undefined
+                            }
+                            isRouteThread={routeThreadKey === threadKey}
+                            readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
+                            jumpLabel={
+                              showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
+                            }
+                            environmentLabel={
+                              environmentLabelById.get(thread.environmentId) ?? null
+                            }
+                            environmentMachine={
+                              environmentMachineById.get(thread.environmentId) ?? "server"
+                            }
+                            project={
+                              projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
+                              null
+                            }
+                            projectIconFallbacks={projectIconFallbacksByKey.get(
                               `${thread.environmentId}:${thread.projectId}`,
-                            ) ?? null
-                          }
-                          providerEntryByInstanceId={
-                            providerEntriesByEnvironment.get(thread.environmentId) ??
-                            EMPTY_PROVIDER_ENTRIES
-                          }
-                          timestampFormat={timestampFormat}
-                          onThreadClick={handleThreadClickStable}
-                          onThreadActivate={navigateToThread}
-                          onStartRename={startThreadRename}
-                          onRenameTitleChange={setRenamingTitle}
-                          onCommitRename={commitThreadRename}
-                          onCancelRename={cancelThreadRename}
-                          isRenaming={renamingThreadKey === threadKey}
-                          renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
-                          onContextMenu={handleThreadContextMenu}
-                          onSettle={attemptSettleStable}
-                          onActionSweepStart={startActionSweep}
-                          onUnsettle={attemptUnsettle}
-                          onSnooze={attemptSnooze}
-                          onUnsnooze={attemptUnsnooze}
-                          onUnpin={attemptUnpin}
-                          onAcknowledgeWoke={acknowledgeWoke}
-                          onFileDropThreads={handleFileDrop}
-                        />
+                            )}
+                            projectDisplayName={
+                              projectDisplayNameByKey.get(
+                                `${thread.environmentId}:${thread.projectId}`,
+                              ) ?? null
+                            }
+                            providerEntryByInstanceId={
+                              providerEntriesByEnvironment.get(thread.environmentId) ??
+                              EMPTY_PROVIDER_ENTRIES
+                            }
+                            timestampFormat={timestampFormat}
+                            onThreadClick={handleThreadClickStable}
+                            onThreadActivate={navigateToThread}
+                            onStartRename={startThreadRename}
+                            onRenameTitleChange={setRenamingTitle}
+                            onCommitRename={commitThreadRename}
+                            onCancelRename={cancelThreadRename}
+                            isRenaming={renamingThreadKey === threadKey}
+                            renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
+                            onContextMenu={handleThreadContextMenu}
+                            onSettle={attemptSettleStable}
+                            onActionSweepStart={startActionSweep}
+                            onUnsettle={attemptUnsettle}
+                            onSnooze={attemptSnooze}
+                            onUnsnooze={attemptUnsnooze}
+                            onUnpin={attemptUnpin}
+                            onAcknowledgeWoke={acknowledgeWoke}
+                            onFileDropThreads={handleFileDrop}
+                          />
+                          {children?.map((chat) => {
+                            const parent = scopeThreadRef(thread.environmentId, thread.id);
+                            const child = scopeThreadRef(chat.environmentId, chat.id);
+                            const selected =
+                              routeRowThreadKey === threadKey && activeSideChat === chat.id;
+                            return (
+                              <li
+                                key={chat.id}
+                                className="group/side-chat flex items-center gap-1 pe-1"
+                                style={{
+                                  paddingInlineStart:
+                                    20 * (1 + (outline ? 1 : 0) + (branch?.depth ?? 0)),
+                                }}
+                              >
+                                <SidebarMenuButton
+                                  type="button"
+                                  aria-label={`${chat.title}, ${thread.title}`}
+                                  data-sidebar-row={scopedThreadKey(child)}
+                                  data-sidebar-parent={threadKey}
+                                  isActive={selected}
+                                  className="min-w-0 flex-1"
+                                  onClick={() => {
+                                    useRightPanelStore.getState().openThread(parent, chat.id);
+                                    if (routeThreadKey !== threadKey || isMobile)
+                                      void navigateToThread(parent);
+                                  }}
+                                >
+                                  <MessagesSquareIcon
+                                    aria-hidden
+                                    className="size-3.5 shrink-0 text-icon-muted"
+                                  />
+                                  <span className="truncate">{chat.title}</span>
+                                </SidebarMenuButton>
+                                <button
+                                  type="button"
+                                  aria-label={gt`Settle thread`}
+                                  className="rounded-md p-1.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/side-chat:opacity-100"
+                                  onClick={() => attemptSettleStable(child)}
+                                >
+                                  <CheckIcon className="size-3.5" />
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </Fragment>
                       );
                     };
                     const from =

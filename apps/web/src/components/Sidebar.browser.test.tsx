@@ -1,3 +1,4 @@
+import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import appCss from "../index.css?inline";
 import {
   createMemoryHistory,
@@ -1562,6 +1563,21 @@ describe("sidebar thread group collapse", () => {
     vi.mocked(useProjects).mockReturnValue([proj]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
       thread("active-1", false),
+      ...["live", "settled"].map((id) =>
+        makeThreadFixture({
+          environmentId: proj.environmentId,
+          projectId: proj.id,
+          id: ThreadId.make(id),
+          title: id + " side chat",
+          settledOverride: id === "live" ? null : "settled",
+          lineage: {
+            parentThreadId: ThreadId.make("active-1"),
+            rootThreadId: ThreadId.make("active-1"),
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+        }),
+      ),
       thread("active-2", false),
       thread("snoozed-1", true),
       thread("snoozed-2", true),
@@ -1594,6 +1610,15 @@ describe("sidebar thread group collapse", () => {
     await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+    await expect.element(screen.getByText("settled side chat")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("live side chat"));
+    const parent = scopeThreadRef(proj.environmentId, ThreadId.make("active-1"));
+    expect(
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, parent),
+    ).toMatchObject({ kind: "thread", threadId: "live" });
+    useRightPanelStore.getState().closeSurface(parent, "thread:live");
+    await userEvent.click(heading("active"));
+    await expect.element(screen.getByText("live side chat")).not.toBeInTheDocument();
   });
 });
 

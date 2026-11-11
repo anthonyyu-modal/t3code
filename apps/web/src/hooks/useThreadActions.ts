@@ -807,6 +807,14 @@ export function useThreadActions() {
     );
     clearTerminalUiState(threadRef);
     clearDeletedThreadPanelState(threadRef);
+    if (thread.lineage?.sideChat === true && thread.lineage.parentThreadId !== null) {
+      useRightPanelStore
+        .getState()
+        .closeSurface(
+          scopeThreadRef(threadRef.environmentId, thread.lineage.parentThreadId),
+          `thread:${threadRef.threadId}`,
+        );
+    }
 
     if (shouldNavigateToFallback && !navigatedDuringDelete) {
       const fallbackThread = fallbackThreadId
