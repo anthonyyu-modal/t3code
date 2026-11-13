@@ -33,6 +33,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "whiteboard",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -122,7 +123,8 @@ export type RightPanelSurface =
       environmentId: string;
       runId: string;
       title: string;
-    };
+    }
+  | { id: "whiteboard"; kind: "whiteboard" };
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -197,7 +199,7 @@ interface RightPanelStoreState {
   openProactive: (
     ref: ScopedThreadRef,
     request:
-      | Extract<RightPanelSurface, { kind: "pull-request" }>
+      | Extract<RightPanelSurface, { kind: "pull-request" | "whiteboard" }>
       | (Extract<RightPanelSurface, { kind: "pull-requests" }> & { key?: string })
       | {
           kind: "subagents";
@@ -363,6 +365,8 @@ const singletonSurface = (
       return { id: "subagents", kind };
     case "device":
       return { id: "device", kind };
+    case "whiteboard":
+      return { id: "whiteboard", kind };
   }
 };
 

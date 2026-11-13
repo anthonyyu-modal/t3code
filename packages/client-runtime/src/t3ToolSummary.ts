@@ -1781,6 +1781,11 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "whiteboard": {
+      const count = selected.length;
+      label = `${done ? "Used" : "Tried to use"} the whiteboard ${count} ${count === 1 ? "time" : "times"}`;
+      break;
+    }
     case "browser": {
       const count = selected.length;
       label = done

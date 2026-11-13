@@ -45,6 +45,7 @@ import * as Stream from "effect/Stream";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
+import * as Whiteboards from "../whiteboard/Whiteboards.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
@@ -811,6 +812,8 @@ export const layer: Layer.Layer<
       Effect.orElseSucceed(() => true),
     );
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    // Optional so the fork's whiteboard adds no requirement to this layer or its many test layers.
+    const whiteboards = yield* Effect.serviceOption(Whiteboards.Whiteboards);
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
@@ -2619,10 +2622,27 @@ export const layer: Layer.Layer<
           (providerEventFiber) =>
             Effect.gen(function* () {
               yield* touchMcpCredential;
-              const appContext = yield* McpAppModelContext.forProvider(
+              const mcpAppContext = yield* McpAppModelContext.forProvider(
                 mcpAppModelContext,
                 input.run.threadId,
               );
+              // The note is handed over once, so a slash command, which carries no context, must not take it.
+              const whiteboardNote =
+                Option.isNone(whiteboards) || input.message.text.trimStart().startsWith("/")
+                  ? null
+                  : yield* whiteboards.value
+                      .takeUserChangeNote(input.run.threadId)
+                      .pipe(
+                        Effect.catch((cause) =>
+                          Effect.logWarning("Failed to read whiteboard changes.", { cause }).pipe(
+                            Effect.as(null),
+                          ),
+                        ),
+                      );
+              const appContext =
+                whiteboardNote === null
+                  ? mcpAppContext
+                  : [...mcpAppContext, { key: "whiteboard", text: whiteboardNote }];
               // Ingestion can settle the run during the context read. A failed
               // ownership read fails the start below.
               const shouldStart =

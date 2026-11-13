@@ -99,6 +99,7 @@ import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import * as Whiteboards from "../whiteboard/Whiteboards.ts";
 import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
 import * as DocumentText from "./DocumentText.ts";
 import * as ModelManifest from "./ModelManifest.ts";
@@ -205,6 +206,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   HomeWidgets.layer,
   HostResources.layer,
   ProjectStore.layer,
+  Whiteboards.layerMemory,
   ProjectionStoreV2.layer,
   PendingSettleScripts.layer,
   ThreadSearch.layer,

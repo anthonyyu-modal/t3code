@@ -281,6 +281,7 @@ import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
+import * as Whiteboards from "./whiteboard/Whiteboards.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
@@ -3378,6 +3379,7 @@ const layerWsRpc = (
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const whiteboards = yield* Whiteboards.Whiteboards;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
@@ -4148,6 +4150,11 @@ const layerWsRpc = (
                 }),
               ),
             ),
+          [WS_METHODS.whiteboardGet]: (input) => whiteboards.get(input.threadId),
+          [WS_METHODS.whiteboardSave]: (input) => whiteboards.save(input),
+          [WS_METHODS.whiteboardSubmitSnapshot]: (input) => whiteboards.submitSnapshot(input),
+          [WS_METHODS.subscribeWhiteboard]: (input) => whiteboards.stream(input.threadId),
+          [WS_METHODS.subscribeWhiteboardActivity]: (_input) => whiteboards.activity,
           [WS_METHODS.serverGetProviderRuntimeModeLimits]: Effect.fnUntraced(function* (input) {
             return {
               limits: yield* providerRegistry.runtimeModeLimits({
@@ -5211,6 +5218,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const whiteboards = yield* Whiteboards.Whiteboards;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5261,6 +5269,8 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              // Server-lifetime, so every connection and the agent tools share one board store.
+              Layer.provide(Layer.succeed(Whiteboards.Whiteboards, whiteboards)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(
