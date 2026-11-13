@@ -1589,6 +1589,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "whiteboard": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Used the whiteboard ${{ count }} time`,
+                other: part`Used the whiteboard ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to use the whiteboard ${{ count }} time`,
+                other: part`Tried to use the whiteboard ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "browser": {
       const count = selected.length;
       label = done
