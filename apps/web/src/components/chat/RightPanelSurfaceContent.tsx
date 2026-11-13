@@ -40,6 +40,7 @@ import {
   loadPullRequestDetailPanel,
   loadThreadPullRequestsPanel,
 } from "./rightPanelSurfacePreload";
+import { WhiteboardSlot } from "../whiteboard/liveBoards";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -52,7 +53,6 @@ const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
-const WhiteboardPanel = lazy(() => import("../whiteboard/WhiteboardPanel"));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -413,11 +413,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
     case "whiteboard":
-      return (
-        <Suspense fallback={null}>
-          <WhiteboardPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />
-        </Suspense>
-      );
+      return <WhiteboardSlot threadRef={threadRef} />;
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
