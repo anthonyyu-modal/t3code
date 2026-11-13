@@ -26,6 +26,7 @@ import {
 } from "@t3tools/shared/keybindings";
 import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
+import { isWhiteboardKey } from "./lib/whiteboardKeys";
 import { projectScriptIdFromCommand } from "./projectScripts";
 import { getKeyboardLayoutMap } from "@t3tools/shared/keyboardLayout";
 
@@ -259,6 +260,7 @@ function matchShortcutCommand(
   allowDottedIFallback: boolean,
   filterCommands: boolean,
 ): KeybindingCommand | null {
+  if (isWhiteboardKey(event, resolvePlatform(options))) return null;
   const { keys, matches: matchesEvent } = createKeybindingShortcutMatcher(
     event,
     resolvePlatform(options),

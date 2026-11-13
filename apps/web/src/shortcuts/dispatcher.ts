@@ -5,6 +5,7 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { eventDocument } from "../lib/ownerWindow";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
+import { isWhiteboardKey, isWhiteboardTarget } from "../lib/whiteboardKeys";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -124,13 +125,22 @@ function runScopes(scopes: readonly CommandScope[], event: KeyboardEvent, view: 
   return false;
 }
 
+const ranGlobalScopesEarly = new WeakSet<KeyboardEvent>();
+
 function dispatchCaptureKeyDown(event: KeyboardEvent, view: Window): void {
   if (isInsideKeybindingCapture(event.target)) return;
-  runScopes(captureScopes, event, view);
+  if (runScopes(captureScopes, event, view)) return;
+  // Excalidraw cancels chords it has no use for (mod+P), which would hide them from the global
+  // scopes. So a chord from the whiteboard that is not Excalidraw's runs those scopes here.
+  if (!isWhiteboardTarget(event.target) || isWhiteboardKey(event, view.navigator.platform)) return;
+  ranGlobalScopesEarly.add(event);
+  if (runScopes(globalScopes, event, view)) event.stopPropagation();
 }
 
 function dispatchKeyDown(event: KeyboardEvent, view: Window): void {
-  const consumed = runScopes(globalScopes, event, view) || event.defaultPrevented;
+  const consumed =
+    (!ranGlobalScopesEarly.has(event) && runScopes(globalScopes, event, view)) ||
+    event.defaultPrevented;
   for (const scope of observerScopes.slice()) {
     if (hears(scope, view)) scope.options.observe?.(event, consumed);
   }
