@@ -67,6 +67,7 @@ import {
   hasCursorSkillMention,
   rewriteCursorSkillMentions,
 } from "./skills.ts";
+import { loadCursorProjectInstructions } from "./projectInstructions.ts";
 import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
 import { t3OrchestrationPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
@@ -1059,6 +1060,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
           readonly device: boolean;
           readonly browser: boolean;
           readonly backgroundWait: boolean;
+          readonly projectInstructions: boolean;
           readonly runtime: string | undefined;
         } | null>(null);
         // Servers the team MCP policy rejected, left out of later turns so they skip the failed start.
@@ -2553,6 +2555,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                   device: false,
                   browser: false,
                   backgroundWait: false,
+                  projectInstructions: false,
                   runtime: undefined,
                 });
                 yield* Ref.update(interruptedPrompt, (current) =>
@@ -2960,15 +2963,35 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             readonly device: boolean;
             readonly browser: boolean;
             readonly backgroundWait: boolean;
+            readonly projectInstructions: boolean;
             readonly runtime: string | undefined;
           },
           interrupted: string | undefined,
         ) {
           const rawText = turnInput.message.text;
           if (rawText.trim() === "/compress" && turnInput.message.attachments.length === 0) {
-            return { message: "/compress", prompt: undefined, runtimeInstructions: undefined };
+            return {
+              message: "/compress",
+              prompt: undefined,
+              runtimeInstructions: undefined,
+              hasProjectInstructions: false,
+            };
           }
-          const newText = t3OrchestrationPrompt({
+          const projectInstructions =
+            delivered.projectInstructions || turnInput.runtimePolicy.cwd === null
+              ? undefined
+              : yield* loadCursorProjectInstructions({
+                  cwd: turnInput.runtimePolicy.cwd,
+                  includeRootFile: !cursorLoadsProjectConfig(
+                    turnInput.runtimePolicy,
+                    platform,
+                  ),
+                  environment: adapterOptions.environment,
+                }).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, path),
+                );
+          const orchestratedText = t3OrchestrationPrompt({
             prompt: yield* providerMessageTextWithAttachmentPaths({
               text: yield* resolveCursorSkillText(
                 rawText,
@@ -2987,6 +3010,12 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             providerInstructions: CURSOR_BACKGROUND_WAIT_INSTRUCTIONS,
             providerInstructionsDelivered: delivered.backgroundWait,
           });
+          const newText =
+            projectInstructions === undefined
+              ? orchestratedText
+              : orchestratedText.length === 0
+                ? projectInstructions
+                : `${projectInstructions}\n\n${orchestratedText}`;
           const userText =
             interrupted === undefined
               ? newText
@@ -3046,6 +3075,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
             message: images.length === 0 ? text : ({ text, images } satisfies SDKUserMessage),
             prompt: userText,
             runtimeInstructions: sendRuntimeInstructions ? runtimeInstructions : undefined,
+            hasProjectInstructions: projectInstructions !== undefined,
           };
         });
 
@@ -3080,6 +3110,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                     device: false,
                     browser: false,
                     backgroundWait: false,
+                    projectInstructions: turnInput.nativeThreadHasTurns ?? turnInput.runOrdinal > 1,
                     runtime: undefined,
                   };
             const interrupted = yield* Ref.get(interruptedPrompt);
@@ -3121,7 +3152,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
               const hasBrowserTools =
                 mcpServers !== undefined && mcpSession?.capabilities?.has("preview") === true;
               // A replay resends the stopped request as written, T3 instructions included.
-              const { message, prompt, runtimeInstructions } =
+              const { message, prompt, runtimeInstructions, hasProjectInstructions } =
                 resume === "native"
                   ? {
                       message: "",
@@ -3130,12 +3161,14 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                         interrupted?.agent === agent.nativeThreadId
                           ? interrupted.runtimeInstructions
                           : undefined,
+                      hasProjectInstructions: false,
                     }
                   : resume === "replay"
                     ? {
                         message: dropped!.message,
                         prompt: dropped!.text,
                         runtimeInstructions: dropped!.runtimeInstructions,
+                        hasProjectInstructions: false,
                       }
                     : yield* resolveUserMessage(
                         turnInput,
@@ -3189,6 +3222,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                 message,
                 prompt,
                 runtimeInstructions,
+                hasProjectInstructions,
                 compacted,
               };
             });
@@ -3203,6 +3237,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
               message,
               prompt,
               runtimeInstructions,
+              hasProjectInstructions,
               compacted,
             } = yield* sendWithout(skipped).pipe(
               Effect.catch((error) => {
@@ -3242,6 +3277,8 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                 browser: !compacted && hasBrowserTools,
                 backgroundWait:
                   !compacted && (delivered.backgroundWait || mcpServers !== undefined),
+                projectInstructions:
+                  !compacted && (delivered.projectInstructions || hasProjectInstructions),
                 runtime: compacted ? undefined : delivered.runtime,
               });
             }
@@ -3798,6 +3835,7 @@ export const makeCursorAdapter = Effect.fn("makeCursorAdapter")(function* (
                     device: false,
                     browser: false,
                     backgroundWait: false,
+                    projectInstructions: false,
                     runtime: undefined,
                   }),
                   Ref.set(interruptedPrompt, null),
