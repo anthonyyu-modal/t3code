@@ -83,6 +83,7 @@ export function useComposerMenuItems({
   pullRequestRepository,
   threadPullRequests,
   sideChatAvailable,
+  sideChatActive = false,
   sideChatDisabledReason,
   freshSessionAvailable,
   forkAvailable,
@@ -106,6 +107,7 @@ export function useComposerMenuItems({
   readonly pullRequestRepository: string | null;
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
+  readonly sideChatActive?: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
   readonly forkAvailable: boolean;
@@ -308,7 +310,12 @@ export function useComposerMenuItems({
                 type: "slash-command",
                 command: "side",
                 label: "/side",
-                description: sideChatDisabledReason ?? messages(SIDE_COMMAND_DESCRIPTION),
+                description:
+                  sideChatDisabledReason ??
+                  (sideChatActive
+                    ? // oxlint-disable-next-line t3code/no-untranslated-copy -- anthonyyu-modal/t3code's own copy stays English (FORK.md)
+                      "Turn off side chat mode"
+                    : messages(SIDE_COMMAND_DESCRIPTION)),
               },
               {
                 id: "slash:btw",

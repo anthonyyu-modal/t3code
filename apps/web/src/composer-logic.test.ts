@@ -1,3 +1,4 @@
+import { slashCommandItemsForPromptPosition } from "./components/chat/composerSlashCommandSearch";
 import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
@@ -395,5 +396,22 @@ describe("assistant citation cursor offsets", () => {
       ).toBe(cursor);
     }
     expect(clampCollapsedComposerCursor(text, Number.POSITIVE_INFINITY)).toBe(collapsedLength);
+  });
+});
+
+describe("side chat slash commands", () => {
+  it("stay offered after the start of a message while /clear stays start-only", () => {
+    const items = (["side", "btw", "clear", "model"] as const).map((command) => ({
+      id: `slash:${command}`,
+      type: "slash-command" as const,
+      command,
+      label: `/${command}`,
+      description: "",
+    }));
+    expect(slashCommandItemsForPromptPosition(items, false).map((item) => item.id)).toEqual([
+      "slash:side",
+      "slash:btw",
+      "slash:model",
+    ]);
   });
 });

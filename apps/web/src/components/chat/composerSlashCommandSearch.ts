@@ -12,7 +12,7 @@ type SlashSearchItem = Extract<
   { type: "slash-command" | "provider-slash-command" | "skill" }
 >;
 
-/** Only skills, the model picker and /secret work inside a message. */
+/** Provider commands and `/clear` work only at the message start; `/side` and `/btw` toggle side chat mode from anywhere. */
 export function slashCommandItemsForPromptPosition(
   items: ReadonlyArray<SlashSearchItem>,
   isAtPromptStart: boolean,
@@ -23,7 +23,11 @@ export function slashCommandItemsForPromptPosition(
   return items.filter(
     (item) =>
       item.type === "skill" ||
-      (item.type === "slash-command" && (item.command === "model" || item.command === "secret")),
+      (item.type === "slash-command" &&
+        (item.command === "model" ||
+          item.command === "secret" ||
+          item.command === "side" ||
+          item.command === "btw")),
   );
 }
 

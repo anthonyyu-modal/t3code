@@ -85,6 +85,7 @@ import {
   invalidatePendingSubmit,
   useComposerSendHeld,
 } from "./chat/preparingComposerImages";
+import { providerSupportsSideChat } from "./chat/sideChatArms";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
@@ -3491,6 +3492,16 @@ export default function ChatView(props: ChatViewProps) {
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
+  const activeProviderSession =
+    activeProviderThread?.providerSessionId != null
+      ? serverProjection?.providerSessions.find(
+          (session) =>
+            session.id === activeProviderThread.providerSessionId &&
+            (activeProviderInstanceId === null ||
+              session.providerInstanceId === activeProviderInstanceId),
+        )
+      : undefined;
+  const sideChatSupportedByProvider = providerSupportsSideChat(activeProviderSession?.capabilities);
   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
   const sideChatsOffered =
     !embedded &&
@@ -3499,6 +3510,7 @@ export default function ChatView(props: ChatViewProps) {
     canOperateThread &&
     activeThread?.lineage.sideChat !== true &&
     !isSubagentThread &&
+    sideChatSupportedByProvider &&
     serverConfig?.environment.capabilities.sideChats === true;
   const sideChat = useSideChat({
     threadRef: sideChatsOffered && isServerThread ? activeThreadRef : null,
@@ -3530,15 +3542,17 @@ export default function ChatView(props: ChatViewProps) {
             ? gt`Update this environment's T3 Code server to use side chats.`
             : poppedOut
               ? gt`Return to the main window to start a side chat.`
-              : sideChatsOffered && !isServerThread
-                ? gt`Side chats start after the first message.`
-                : sideChat.available &&
-                    orchestrationV2WorktreePending(
-                      activeThread?.worktreePath ?? null,
-                      serverProjection?.runs ?? [],
-                    )
-                  ? gt`Available once the thread's worktree is set up.`
-                  : null;
+              : !sideChatSupportedByProvider
+                ? "This provider does not support side chats."
+                : sideChatsOffered && !isServerThread
+                  ? gt`Side chats start after the first message.`
+                  : sideChat.available &&
+                      orchestrationV2WorktreePending(
+                        activeThread?.worktreePath ?? null,
+                        serverProjection?.runs ?? [],
+                      )
+                    ? gt`Available once the thread's worktree is set up.`
+                    : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
   // The citation goes to the side chat's own draft, unsent; this thread's draft stays as it is.
   const askInSideChatStable = useStableCallback((citation: AssistantCitation) =>
