@@ -622,6 +622,10 @@ describe("CursorAdapter", () => {
 
       yield* setDeviceAccess(true);
       assert.deepEqual(yield* send(), told(false, true, true));
+      assert.isTrue(
+        sentMessages.at(-1)!.includes("pass nested `options`"),
+        "Cursor MCP sessions receive the JSON-string CallDynamicTool guidance",
+      );
       assert.deepEqual(yield* send(), told(false, false, false));
       yield* send(true);
       assert.deepEqual(yield* send(), told(true, true, true), "compaction drops instructions");
