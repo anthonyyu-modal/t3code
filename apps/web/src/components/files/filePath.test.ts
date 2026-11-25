@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fileBreadcrumbChildren, fileBreadcrumbs, joinHostPath } from "./filePath";
+import {
+  fileBreadcrumbChildren,
+  fileBreadcrumbs,
+  joinHostPath,
+  fileClipboardPaths,
+} from "./filePath";
 
 describe("fileBreadcrumbs", () => {
   it("starts host paths outside the workspace at the filesystem root", () => {
@@ -56,5 +61,30 @@ describe("joinHostPath", () => {
   it("joins a slash-spelled Windows drive root with one separator", () => {
     expect(joinHostPath("C:/", "src/index.ts")).toBe("C:\\src\\index.ts");
     expect(joinHostPath("/home/a\\b", "c.ts")).toBe("/home/a\\b/c.ts");
+  });
+});
+
+describe("fileClipboardPaths", () => {
+  it("copies host paths in full and workspace paths in full or relative to the workspace", () => {
+    expect(fileClipboardPaths("src/agents/descriptor.py", "/home/me/repo")).toEqual({
+      full: "/home/me/repo/src/agents/descriptor.py",
+      relative: "src/agents/descriptor.py",
+    });
+    expect(fileClipboardPaths("", "/home/me/repo")).toEqual({
+      full: "/home/me/repo",
+      relative: null,
+    });
+    expect(fileClipboardPaths("/tmp/report.md", "/home/me/repo")).toEqual({
+      full: "/tmp/report.md",
+      relative: null,
+    });
+    expect(fileClipboardPaths("~/.claude/CLAUDE.md", "/home/me/repo")).toEqual({
+      full: "/home/me/.claude/CLAUDE.md",
+      relative: null,
+    });
+    expect(fileClipboardPaths("src/index.ts", "C:\\repo")).toEqual({
+      full: "C:\\repo\\src\\index.ts",
+      relative: "src\\index.ts",
+    });
   });
 });
