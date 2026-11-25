@@ -156,6 +156,7 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import * as ThreadHotLinksService from "./orchestration-v2/ThreadHotLinksService.ts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
@@ -3379,6 +3380,7 @@ const layerWsRpc = (
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const threadHotLinks = yield* ThreadHotLinksService.ThreadHotLinksService;
         const whiteboards = yield* Whiteboards.Whiteboards;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
@@ -3686,6 +3688,8 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [ORCHESTRATION_V2_WS_METHODS.getThreadHotLinks]: (input) =>
+            threadHotLinks.getThreadHotLinks(input),
           [ORCHESTRATION_V2_WS_METHODS.searchThread]: (input) =>
             resolveSearchThreadInput(input).pipe(
               Effect.flatMap((resolved) => threadManagement.searchThread(resolved)),
