@@ -15,6 +15,12 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   {
+    id: "hotLinks",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- anthonyyu-modal/t3code's own copy stays English (FORK.md)
+    label: "Hot links",
+    defaultVisible: true,
+  },
+  {
     id: "servers",
     label: msg("Servers", { $context: "thread details item: running dev servers" }),
     defaultVisible: true,
@@ -86,6 +92,12 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },
   { id: "git", group: "versionControl", label: msg("Git actions") },
   { id: "repositories", group: "versionControl", label: msg("Repositories") },
+  {
+    id: "hotLinks",
+    group: null,
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- anthonyyu-modal/t3code's own copy stays English (FORK.md)
+    label: "Hot links",
+  },
   {
     id: "servers",
     group: null,
