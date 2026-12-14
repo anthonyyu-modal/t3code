@@ -1,6 +1,9 @@
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_DISABLED_MCP_APP_SERVERS,
+  type ToolCallVisibility,
+} from "@t3tools/contracts/settings";
 import {
   disabledMcpApps,
   parseMcpAppServerList,
@@ -33,7 +36,7 @@ export function ToolCallsAppearanceSection() {
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : null;
   const disabledServers = AsyncResult.isSuccess(preferences)
-    ? (preferences.value.disabledMcpAppServers ?? []).join(", ")
+    ? (preferences.value.disabledMcpAppServers ?? DEFAULT_DISABLED_MCP_APP_SERVERS).join(", ")
     : null;
 
   return (

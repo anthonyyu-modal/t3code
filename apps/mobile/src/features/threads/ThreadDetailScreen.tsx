@@ -496,6 +496,7 @@ function ThreadTimelineFeed(
       ? EMPTY_TIMELINE_SEQUENCE_ATOM
       : environmentThreadDetails.sequenceAtom(feedProps.detailRef),
   );
+  const preferences = useAtomValue(mobilePreferencesAtom);
   const [feedCache] = useState(createThreadFeedCache);
   const projectedMessages = structure?.projection.messages;
   const pendingCreation =
@@ -508,6 +509,9 @@ function ThreadTimelineFeed(
     attempts: structure?.projection.attempts,
     nodes: structure?.projection.nodes,
     cache: feedCache,
+    disabledMcpAppServers: AsyncResult.isSuccess(preferences)
+      ? preferences.value.disabledMcpAppServers
+      : null,
     resolve,
     locale,
   });

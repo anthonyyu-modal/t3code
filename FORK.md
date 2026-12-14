@@ -4,7 +4,7 @@ Upstream T3 Code plus a small patch stack, released from this repository.
 
 ## What differs from upstream
 
-- **Disable embedded MCP apps by server** in Settings → Chat → Activity (mobile uses Settings → Appearance). Enter server names such as `plain`, separated by commas. This device skips those apps in existing and new chats. Agents keep access to their tools. Remove a name to show its apps again.
+- **Disable embedded MCP apps by server** in Settings → Chat → Activity (mobile uses Settings → Appearance). The list starts with `datadog` so routine queries stay together in the activity log without execution charts or closed app placeholders. Tool results remain available. Add server names separated by commas, or remove a name to restore its apps in existing and new chats on this device.
 - **Linux `t3` runs on Oracle UEK kernels.** UEK refuses an ELF whose last `PT_NOTE` is over 4 MiB, and Node's single-executable blob is ~13 MB. `scripts/build-cli-archive.ts` gives the blob its own `PT_NOTE`.
 - **Remote install errors say why.** The SSH runner reports `t3 --version` output and `uname` when a downloaded binary does not run.
 - **SSH tunnels ignore failing `LocalForward`s** from `~/.ssh/config` (no `ExitOnForwardFailure`).

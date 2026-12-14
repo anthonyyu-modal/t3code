@@ -629,7 +629,12 @@ export function useSettingsRestore(onRestored?: () => void) {
     DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage
       ? [gt`Open threads at your last message`]
       : []),
-    ...(settings.disabledMcpAppServers.length > 0 ? [disabledMcpApps.title] : []),
+    ...(!Equal.equals(
+      settings.disabledMcpAppServers,
+      DEFAULT_UNIFIED_SETTINGS.disabledMcpAppServers,
+    )
+      ? [disabledMcpApps.title]
+      : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt`Screen reader announcements`]
       : []),

@@ -24,6 +24,7 @@ export function useThreadFindPositionReader({
   isWorking,
   runlessWorkActive,
   toolCallVisibility,
+  disabledMcpAppServers,
   rows,
   contentInsetEndAdjustment,
 }: {
@@ -37,6 +38,7 @@ export function useThreadFindPositionReader({
   readonly isWorking: boolean;
   readonly runlessWorkActive: boolean;
   readonly toolCallVisibility: ToolCallVisibility;
+  readonly disabledMcpAppServers: ReadonlyArray<string> | null;
   readonly rows: MessagesTimelineRow[];
   readonly contentInsetEndAdjustment: number;
 }) {
@@ -56,6 +58,7 @@ export function useThreadFindPositionReader({
             isWorking,
             runlessWorkActive,
             toolCallVisibility,
+            disabledMcpAppServers,
           },
           m,
         );
@@ -103,6 +106,7 @@ export function useThreadFindPositionReader({
   }, [
     contentInsetEndAdjustment,
     m,
+    disabledMcpAppServers,
     findFoldRunIds,
     isWorking,
     navigate,

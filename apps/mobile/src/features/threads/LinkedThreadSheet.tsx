@@ -287,6 +287,7 @@ export function LinkedThreadView(props: {
           attempts: projection.attempts,
           nodes: projection.nodes,
           cache: feedCache,
+          disabledMcpAppServers: null, // Linked threads only render text and tool activity.
           resolve: m,
           locale,
         });
