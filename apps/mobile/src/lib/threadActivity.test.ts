@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
+import { turnItemOutputText } from "@t3tools/client-runtime/work-log/item-detail";
 import { summarizeToolGroup } from "@t3tools/client-runtime/work-log/presentation";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
@@ -71,6 +72,41 @@ it("shows a captured MCP app for a failed deferred write", () => {
     { type: "activity-group" },
     { type: "mcp-app", app: mcpApp },
   ]);
+});
+
+it("groups Datadog queries as they arrive and reuses their results after an app preference change", () => {
+  const rows = [0, 1, 2].map((index) =>
+    projected(
+      {
+        ...base(`query-${index}`, "2026-08-29T00:00:00.000Z", index),
+        type: "dynamic_tool",
+        toolName: "datadog.execute_code",
+        input: { code: `query(${index})` },
+        output: {
+          t3McpApp: {
+            attachmentId: `chart-${index}`,
+            server: "datadog",
+            tool: "execute_code",
+            resourceUri: "ui://apps/dataviz",
+          },
+          result: { content: [{ type: "text", text: `result ${index}` }] },
+        },
+      },
+      index,
+    ),
+  );
+  const cache = createThreadFeedCache();
+  expect(buildThreadFeed(rows.slice(0, 2), { cache })).toHaveLength(1);
+  const grouped = buildThreadFeed(rows, { cache });
+  expect(grouped).toHaveLength(1);
+  const group = grouped[0];
+  if (group?.type !== "activity-group") throw new Error("Expected a group of queries");
+  expect(group.activities).toHaveLength(3);
+  expect(group.activities[2]?.getFullDetail()).toContain("query(2)");
+  expect(turnItemOutputText(group.activities[2]!.projectedItem.item)).toContain("result 2");
+  const restored = buildThreadFeed(rows, { cache, disabledMcpAppServers: [] });
+  expect(restored.filter((entry) => entry.type === "mcp-app")).toHaveLength(3);
+  expect(buildThreadFeed(rows, { cache, disabledMcpAppServers: ["datadog"] })).toEqual(grouped);
 });
 
 it("keeps an MCP app call's tool activity beside its app card", () => {

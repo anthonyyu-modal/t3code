@@ -1600,6 +1600,26 @@ describe("HTML renders in the timeline", () => {
     expect(rowsFor(entries, false)).toEqual(["message", "turn-fold", "mcp-app", "message"]);
   });
 
+  it("keeps a Datadog query with adjacent commands when reopening a completed turn", () => {
+    const entries = turn({
+      ...base("query", 2),
+      type: "dynamic_tool",
+      toolName: "datadog.execute_code",
+      input: { code: "query()" },
+      output: {
+        t3McpApp: {
+          attachmentId: "chart",
+          server: "datadog",
+          tool: "execute_code",
+          resourceUri: "ui://apps/dataviz",
+        },
+      },
+      outputOmitted: true,
+    });
+    expect(rowsFor(entries, false)).toEqual(["message", "turn-fold", "message"]);
+    expect(rowsFor(entries, true)).toEqual(["message", "turn-fold", "work-toggle", "message"]);
+  });
+
   it("keeps an MCP app call's tool row and output beside its app card", () => {
     const mcpApp = {
       attachmentId: "render-thread-app-html",

@@ -67,6 +67,7 @@ import {
 } from "@t3tools/contracts";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
+import { shouldShowMcpApp } from "@t3tools/client-runtime/mcp-apps/preferences";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
@@ -1428,8 +1429,10 @@ function attachTrailingToolGroupsToAssistant(
   return result;
 }
 
-// Hide delegation rows only when task ids identify durable child cards; prompts can repeat.
-function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
+function withoutHiddenRows(
+  entries: ReadonlyArray<TimelineEntry>,
+  disabledMcpAppServers: ReadonlyArray<string> | null | undefined,
+) {
   const childrenByRun = new Map<RunId, Set<string>>();
   for (const entry of entries) {
     if (entry.kind !== "event" || entry.projectedItem.item.type !== "subagent") continue;
@@ -1440,6 +1443,10 @@ function withoutSubagentDelegationRows(entries: ReadonlyArray<TimelineEntry>) {
     childrenByRun.set(item.runId, children);
   }
   return entries.filter((entry) => {
+    // A hidden app must not interrupt a tool group or keep a completed turn open.
+    if (entry.kind === "mcp-app")
+      return shouldShowMcpApp(entry.mcpApp.server, disabledMcpAppServers);
+    // Hide delegation rows only when task ids identify durable child cards; prompts can repeat.
     if (entry.kind !== "work" || workEntryDisplayIndicatesToolFailure(entry.entry)) return true;
     const item = entry.entry.projectedItem?.item ?? entry.entry.structuredPayload;
     if (
@@ -1563,6 +1570,7 @@ function timelineRowEntries(
     MessagesTimelineRowsInput,
     | "timelineEntries"
     | "toolCallVisibility"
+    | "disabledMcpAppServers"
     | "revealedMessageId"
     | "isWorking"
     | "latestRun"
@@ -1603,7 +1611,7 @@ function timelineRowEntries(
         entry.kind !== "work" || !workEntryHiddenByToolCallVisibility(entry.entry, visibility),
     );
   }
-  return withoutSubagentDelegationRows(settleSupersededReasoning(shown));
+  return withoutHiddenRows(settleSupersededReasoning(shown), input.disabledMcpAppServers);
 }
 
 function deriveTimelineTurnFolds(
@@ -1615,6 +1623,7 @@ function deriveTimelineTurnFolds(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "disabledMcpAppServers"
     | "revealedMessageId"
   >,
 ) {
@@ -1661,6 +1670,7 @@ export function deriveMessagesTimelineRows(
     availableRevertTurnCounts?: ReadonlySet<number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
+    disabledMcpAppServers?: ReadonlyArray<string> | null;
     revealedMessageId?: MessageId | null;
   },
   resolve: MessageResolver = m,
@@ -2610,6 +2620,7 @@ export function timelineTurnFoldRunIdsByEntryId(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "disabledMcpAppServers"
     | "revealedMessageId"
   >,
 ): ReadonlyMap<string, RunId> {

@@ -149,7 +149,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
-import { useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings, useClientSettingsHydrated } from "../../hooks/useSettings";
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;
@@ -601,6 +601,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
   }
 
+  const settingsHydrated = useClientSettingsHydrated();
+  const disabledMcpAppServers = useClientSettings((settings) =>
+    settingsHydrated ? settings.disabledMcpAppServers : null,
+  );
   const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
@@ -617,6 +621,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        disabledMcpAppServers,
         revealedMessageId,
       })
     : null;
@@ -662,6 +667,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        disabledMcpAppServers,
         revealedMessageId,
       })
     ).get(citedEntry.id);
@@ -724,6 +730,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     availableRevertTurnCounts,
     worktreeSetup,
     toolCallVisibility,
+    disabledMcpAppServers,
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
@@ -1288,6 +1295,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isWorking,
     runlessWorkActive,
     toolCallVisibility,
+    disabledMcpAppServers,
     rows,
     contentInsetEndAdjustment,
   });

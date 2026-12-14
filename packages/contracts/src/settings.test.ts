@@ -43,6 +43,14 @@ const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
+it("hides Datadog apps on upgrade and preserves an explicit list, including an empty one", () => {
+  expect(decodeClientSettings({}).disabledMcpAppServers).toEqual(["datadog"]);
+  for (const servers of [[], ["plain"], ["datadog", "plain"]]) {
+    const saved = encodeClientSettings(decodeClientSettings({ disabledMcpAppServers: servers }));
+    expect(decodeClientSettings(saved).disabledMcpAppServers).toEqual(servers);
+  }
+});
+
 it("drops theme defaults from a client's settings patch", () => {
   expect(
     decodeClientServerSettingsPatch({

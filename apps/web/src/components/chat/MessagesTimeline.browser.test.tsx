@@ -314,6 +314,58 @@ const TASK_ID = ScheduledTaskId.make("task-1");
 const AUTOMATION_PROMPT = "Triage the inbox\n\nLabel every new issue and close duplicates.";
 
 describe("MessagesTimeline work rows", () => {
+  it("groups Datadog queries without mounting their charts and can restore them in place", async () => {
+    const visibleTurnItems = Array.from({ length: 8 }, (_, index) =>
+      v2Item("dynamic_tool", {
+        id: `query-${index}`,
+        ordinal: index,
+        updatedAt: DateTime.makeUnsafe(CREATED_AT),
+        toolName: index % 2 === 0 ? "datadog.execute_code" : "mcp__datadog__execute_code",
+        input: { code: `query(${index})` },
+        output: {
+          t3McpApp: {
+            attachmentId: `chart-${index}`,
+            server: "datadog",
+            tool: "execute_code",
+            resourceUri: "ui://apps/dataviz",
+          },
+        },
+        outputOmitted: true,
+      }),
+    );
+    const entries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems,
+      optimisticMessages: [],
+    });
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    onTestFinished(() => {
+      appAssets.clear();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    });
+    const runId = RunId.make("run-1");
+    await using screen = await renderTimeline(entries, {
+      isWorking: true,
+      latestRun: { runId, status: "running", startedAt: CREATED_AT, completedAt: null },
+    });
+    const rows = (kind: string) =>
+      screen.container.querySelectorAll(`[data-timeline-row-kind="${kind}"]`);
+    await vi.waitFor(() => expect(rows("work-live")).toHaveLength(1));
+    expect(rows("mcp-app")).toHaveLength(0);
+    expect(appAssets.size).toBe(0);
+    await click(rows("work-live")[0]!.querySelector("button")!);
+    await vi.waitFor(() =>
+      expect(screen.container.querySelectorAll("[data-work-entry-id]")).toHaveLength(8),
+    );
+    await act(() => persistClientSettingsPatch({ disabledMcpAppServers: [] }, async () => {}));
+    await vi.waitFor(() => expect(rows("mcp-app").length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(appAssets.size).toBeGreaterThan(0));
+    await act(() =>
+      persistClientSettingsPatch({ disabledMcpAppServers: ["datadog"] }, async () => {}),
+    );
+    await vi.waitFor(() => expect(rows("mcp-app")).toHaveLength(0));
+    expect(rows("work-live")).toHaveLength(1);
+  });
+
   it("skips disabled app assets and switches servers in an open chat", async () => {
     const app = (server: string): Entry => ({
       id: server,
@@ -335,13 +387,13 @@ describe("MessagesTimeline work rows", () => {
       [...screen.container.querySelectorAll("iframe")].map((frame) => frame.title);
     await vi.waitFor(() => expect(frames()).toEqual(["weather app"]));
     expect(appAssets).toEqual(new Set(["weather"]));
-    expect(screen.text()).toContain("Embedded app disabled for plain");
+    expect(screen.text()).not.toContain("Embedded app disabled");
 
     await act(() =>
       persistClientSettingsPatch({ disabledMcpAppServers: ["weather"] }, async () => {}),
     );
     await vi.waitFor(() => expect(frames()).toEqual(["plain app"]));
-    expect(screen.text()).toContain("Embedded app disabled for weather");
+    expect(screen.text()).not.toContain("Embedded app disabled");
   });
 
   it.each([

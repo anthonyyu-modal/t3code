@@ -40,6 +40,7 @@ import {
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
 } from "@t3tools/client-runtime/work-log/presentation";
+import { shouldShowMcpApp } from "@t3tools/client-runtime/mcp-apps/preferences";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   resolveT3McpToolDefinition,
@@ -1020,6 +1021,7 @@ function isEmptyMessage(entry: RawThreadFeedEntry): boolean {
 function groupAdjacentActivities(
   entries: ReadonlyArray<RawThreadFeedEntry>,
   childrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>,
+  disabledMcpAppServers: ReadonlyArray<string> | null | undefined,
   onRestart?: (entryIndex: number, groupedLength: number) => void,
 ): ThreadFeedEntry[] {
   const grouped: ThreadFeedEntry[] = [];
@@ -1070,6 +1072,10 @@ function groupAdjacentActivities(
       }
     }
     if (isEmptyMessage(entry)) {
+      continue;
+    }
+    // Skip cards before they break up groups. Cached entries can be shown again on a settings change.
+    if (entry.type === "mcp-app" && !shouldShowMcpApp(entry.app.server, disabledMcpAppServers)) {
       continue;
     }
 
@@ -2506,6 +2512,7 @@ function liveToolActivitySummary(
 }
 
 interface ThreadFeedBuild {
+  readonly disabledMcpAppServers: ReadonlyArray<string> | null | undefined;
   readonly rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
@@ -2571,6 +2578,7 @@ export function buildThreadFeed(
     readonly attempts?: ReadonlyArray<OrchestrationV2RunAttempt>;
     readonly nodes?: ReadonlyArray<OrchestrationV2ExecutionNode>;
     readonly cache?: ThreadFeedCache;
+    readonly disabledMcpAppServers?: ReadonlyArray<string> | null;
     readonly resolve?: MessageResolver;
     /** Keys the caches; text comes from `resolve`. */
     readonly locale?: string;
@@ -2621,6 +2629,7 @@ export function buildThreadFeed(
     previous !== null &&
     anchoredMessages.length === 0 &&
     previous.locale === locale &&
+    previous.disabledMcpAppServers === options?.disabledMcpAppServers &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
@@ -2827,6 +2836,7 @@ export function buildThreadFeed(
   const grouped = groupAdjacentActivities(
     entries,
     delegatedChildrenByRun,
+    options?.disabledMcpAppServers,
     // Anchored messages shift entries away from their rows; such a build is not reused.
     anchoredMessages.length > 0
       ? undefined
@@ -2843,6 +2853,7 @@ export function buildThreadFeed(
         ? null
         : {
             rows: visibleTurnItems,
+            disabledMcpAppServers: options?.disabledMcpAppServers,
             locale,
             attempts: options?.attempts,
             nodes: options?.nodes,

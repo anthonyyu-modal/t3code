@@ -304,6 +304,7 @@ export function useThreadComposerState(input: {
   // detail is usually present but empty during a worktree checkout, so this
   // cannot be an either/or with the loaded messages.
   const pendingCreationMessage = selectedThreadCreation?.message ?? null;
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const [feedCache] = useState(createThreadFeedCache);
   const selectedThreadFeed = (() => {
     const pendingCreation =
@@ -316,6 +317,9 @@ export function useThreadComposerState(input: {
       attempts: selectedThreadAttempts,
       nodes: selectedThreadNodes,
       cache: feedCache,
+      disabledMcpAppServers: AsyncResult.isSuccess(preferencesResult)
+        ? preferencesResult.value.disabledMcpAppServers
+        : null,
       resolve,
       locale,
     });
@@ -332,7 +336,6 @@ export function useThreadComposerState(input: {
     );
   })();
 
-  const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const followUpBehavior = AsyncResult.isSuccess(preferencesResult)
     ? (preferencesResult.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
     : DEFAULT_FOLLOW_UP_BEHAVIOR;

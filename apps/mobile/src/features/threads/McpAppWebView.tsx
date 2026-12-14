@@ -2,7 +2,7 @@ import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
-import { disabledMcpApps } from "@t3tools/client-runtime/mcp-apps/preferences";
+import { disabledMcpApps, shouldShowMcpApp } from "@t3tools/client-runtime/mcp-apps/preferences";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import {
   makeMcpAppHost,
@@ -109,7 +109,8 @@ interface ThreadMcpAppProps {
 export function ThreadMcpApp(props: ThreadMcpAppProps) {
   const preferences = useAtomValue(mobilePreferencesAtom);
   if (!AsyncResult.isSuccess(preferences)) return null;
-  if (preferences.value.disabledMcpAppServers?.includes(props.app.server)) {
+  if (!shouldShowMcpApp(props.app.server, preferences.value.disabledMcpAppServers)) {
+    if (props.displayMode !== "fullscreen") return null;
     return (
       <Text className="mb-2 text-sm text-foreground-muted">
         {disabledMcpApps.notice(props.app.server)}

@@ -626,7 +626,12 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt`Tool calls in chat`]
       : []),
-    ...(settings.disabledMcpAppServers.length > 0 ? [disabledMcpApps.title] : []),
+    ...(!Equal.equals(
+      settings.disabledMcpAppServers,
+      DEFAULT_UNIFIED_SETTINGS.disabledMcpAppServers,
+    )
+      ? [disabledMcpApps.title]
+      : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt`Screen reader announcements`]
       : []),
