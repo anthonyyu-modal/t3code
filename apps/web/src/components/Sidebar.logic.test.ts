@@ -56,6 +56,7 @@ import {
   type Thread,
 } from "../types";
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
+import { layoutGroupForks, type ForkBranch } from "./sidebar/groupForks";
 import { resolveSidebarRouteReveal } from "./sidebar/routeReveal";
 
 const localEnvironmentId = EnvironmentId.make("environment-local");
@@ -1161,6 +1162,42 @@ describe("applySidebarThreadDrop", () => {
         (thread) => thread.id,
       ),
     ).toEqual(["b1", "a2"]);
+  });
+});
+
+describe("forks in thread groups", () => {
+  const group = { id: "login", name: "Login" };
+  const root = makeThread({ group });
+  const fork = (id: string, parent = root) =>
+    makeThread({
+      id: ThreadId.make(id),
+      group,
+      lineage: { rootThreadId: root.id, parentThreadId: parent.id, relationshipToParent: "fork" },
+    });
+  const key = (t: Thread) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
+
+  it("keeps siblings in group order and keyboard parents beyond the second indent", () => {
+    const a = fork("a");
+    const b = fork("b");
+    const c = fork("c", a);
+    const d = fork("d", c);
+    const branches = new Map<string, ForkBranch>();
+    const rows = layoutGroupForks([a, b, root, c, d], branches);
+    expect(rows.map(key)).toEqual([root, a, c, d, b].map(key));
+    expect(branches.get(key(c))).toMatchObject({ depth: 2, parentKey: key(a), last: false });
+    expect(branches.get(key(d))).toMatchObject({ depth: 2, parentKey: key(c), last: true });
+  });
+
+  it("does not reach across shelves, groups or machines to find a parent", () => {
+    const other = { ...root, environmentId: EnvironmentId.make("other") };
+    const moved = { ...fork("moved"), group: { ...group, id: "new" } };
+    const shelf = [fork("local"), other, moved];
+    const branches = new Map<string, ForkBranch>();
+    layoutGroupForks([root], branches);
+    expect(layoutGroupForks(shelf, branches)).toEqual(shelf);
+    expect(branches.size).toBe(0);
+    expect(layoutGroupForks([root, moved], branches)).toEqual([root, moved]);
+    expect(branches.size).toBe(0);
   });
 });
 

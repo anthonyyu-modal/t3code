@@ -55,6 +55,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  GitForkIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -881,6 +882,9 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
+  forkDepth?: number | undefined;
+  groupContinues?: boolean | undefined;
+  parentContinues?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
   followsGroupDrag?: boolean | undefined;
   /** While this row is dragged: whether the drop puts it in a group. Null when it is not dragged. */
@@ -1872,8 +1876,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
-    const multiline = variant === "folder-multiline" || outline;
-    const inFolder = variant === "folder" || multiline;
+    const depth = outline ? (props.forkDepth ?? 0) : 0;
+    const multiline = variant === "folder-multiline" || (outline && depth === 0);
+    const inFolder = inFolderVariant;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -1907,7 +1912,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
+          (props.dragInGroup ?? outline) &&
+            (depth === 2 ? "ps-15" : depth === 1 ? "ps-10" : "ps-5"),
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -1926,11 +1932,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+              "pointer-events-none absolute -top-px bottom-0 w-2",
+              depth === 2 ? "start-13" : depth === 1 ? "start-8" : "start-3",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
           >
+            {props.groupContinues ? (
+              <span
+                className={cn(
+                  "absolute inset-y-0 w-px bg-current",
+                  depth === 2 ? "-start-10" : "-start-5",
+                )}
+              />
+            ) : null}
+            {props.parentContinues ? (
+              <span className="absolute inset-y-0 -start-5 w-px bg-current" />
+            ) : null}
             {props.lastInGroup ? null : (
               <span className="absolute inset-y-0 start-0 w-px bg-current" />
             )}
@@ -1996,7 +2014,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline ? projectFavicon : null}
+            {depth > 0 ? (
+              <GitForkIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+            ) : outline ? (
+              projectFavicon
+            ) : null}
             {draftIndicator}
             {title}
             {outline ? (
@@ -2009,6 +2031,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
             {pinIndicator}
             {hostPressureIcon}
+            {depth > 0 && shows("pullRequest") ? prBadge : null}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (

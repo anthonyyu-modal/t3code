@@ -273,6 +273,7 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
+import { layoutGroupForks, type ForkBranch } from "./sidebar/groupForks";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -621,14 +622,7 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const {
-    pinnedThreads,
-    activeThreads,
-    quickThreads,
-    workingThreads,
-    snoozedThreads,
-    settledThreads,
-  } = partition;
+  const { quickThreads, workingThreads, snoozedThreads, settledThreads } = partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -655,13 +649,15 @@ function useSidebarThreads(input: {
     olderSettledShelf,
     shelves.listedSettledThreads,
   );
-  const {
-    settledCount,
-    hiddenSettledCount,
-    renderedSettledThreads,
-    visibleSnoozedThreads,
-    visibleWorkingThreads,
-  } = shelves;
+  const { settledCount, hiddenSettledCount, visibleWorkingThreads } = shelves;
+  const branches = new Map<string, ForkBranch>();
+  const pinnedThreads = layoutGroupForks(partition.pinnedThreads, branches);
+  const activeThreads =
+    folderGroups === null
+      ? layoutGroupForks(partition.activeThreads, branches)
+      : partition.activeThreads;
+  const visibleSnoozedThreads = layoutGroupForks(shelves.visibleSnoozedThreads, branches);
+  const renderedSettledThreads = layoutGroupForks(shelves.renderedSettledThreads, branches);
   const projectFolders =
     folderGroups === null
       ? null
@@ -716,6 +712,9 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     workingShelfEnabled,
+    pinnedThreads,
+    activeThreads,
+    branches,
     threads,
     searchableThreads:
       optimisticDrop === null
@@ -1539,6 +1538,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleSnoozedThreads,
     visibleWorkingThreads,
     visibleQuickThreads,
+    branches,
     orderedThreadKeys: allOrderedThreadKeys,
     threadByKey,
     settledThreadKeys,
@@ -4147,6 +4147,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "quick" ||
                         section === "working";
                       const outline = outlines.get(threadKey);
+                      const branch =
+                        outline && !outline.collapsed ? branches.get(threadKey) : undefined;
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4169,8 +4171,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           thread={thread}
                           variant={rowVariant}
                           lastInGroup={
-                            outline?.collapsed === true || outline?.members.at(-1) === thread
+                            branch?.last ??
+                            (outline?.collapsed === true || outline?.members.at(-1) === thread)
                           }
+                          forkDepth={branch?.depth}
+                          groupContinues={branch?.groupContinues}
+                          parentContinues={branch?.parentContinues}
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag
@@ -4185,6 +4191,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           layout={rowLayout}
                           section={section}
                           navigationParent={
+                            branch?.parentKey ??
                             outline?.id ??
                             folderRow ??
                             (section === "quick" ||
