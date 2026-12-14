@@ -8,6 +8,7 @@ import {
   sourceControlClients,
   type SourceControlDefinition,
 } from "@t3tools/client-runtime/source-control-clients";
+import { disabledMcpApps } from "@t3tools/client-runtime/mcp-apps/preferences";
 import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import * as Schema from "effect/Schema";
 import { mFallback, msg, useMessages, type Msg } from "gt-react";
@@ -558,6 +559,12 @@ export const SETTINGS_SEARCH_ITEMS = [
         "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
       ),
     ],
+  },
+  {
+    id: "disabled-mcp-apps",
+    title: disabledMcpApps.title,
+    to: "/settings/chat",
+    searchTerms: ["hide embedded apps servers widgets tools fork"],
   },
   {
     id: "screen-reader-announcements",

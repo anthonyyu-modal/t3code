@@ -615,6 +615,10 @@
       "types": "./src/mcpApps/host.ts",
       "default": "./src/mcpApps/host.ts"
     },
+    "./mcp-apps/preferences": {
+      "types": "./src/mcpApps/preferences.ts",
+      "default": "./src/mcpApps/preferences.ts"
+    },
     "./state/mcp-apps": {
       "types": "./src/state/mcpApps.ts",
       "default": "./src/state/mcpApps.ts"

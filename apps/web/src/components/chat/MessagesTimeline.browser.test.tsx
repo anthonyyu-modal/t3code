@@ -61,7 +61,7 @@ import { searchableMessageSegments } from "@t3tools/shared/threadFindText";
 import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { toastManager } from "../ui/toast";
-import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { __setClientSettingsForTests, persistClientSettingsPatch } from "../../hooks/useSettings";
 import type { CitedHistory } from "./citationProcedure";
 import type { TimelineNavigation } from "./timelineViewport";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
@@ -126,6 +126,20 @@ vi.mock(import("~/state/query"), async (original) => ({
 }));
 
 const stubbedAsset = vi.hoisted(() => ({ url: "", failed: false }));
+const appAssets = vi.hoisted(() => new Set<string>());
+vi.mock(import("~/assets/longLivedAssetUrls"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useLongLivedAssetUrl: (environmentId, resource) => {
+      if (resource._tag === "attachment" && resource.renderIntent === "mcp-app") {
+        appAssets.add(resource.attachmentId);
+        return { _tag: "Success", url: "about:blank", expiresAt: Date.now() + 60_000 };
+      }
+      return actual.useLongLivedAssetUrl(environmentId, resource);
+    },
+  };
+});
 vi.mock(import("~/assets/assetUrls"), async (original) => {
   const actual = await original();
   return {
@@ -300,6 +314,36 @@ const TASK_ID = ScheduledTaskId.make("task-1");
 const AUTOMATION_PROMPT = "Triage the inbox\n\nLabel every new issue and close duplicates.";
 
 describe("MessagesTimeline work rows", () => {
+  it("skips disabled app assets and switches servers in an open chat", async () => {
+    const app = (server: string): Entry => ({
+      id: server,
+      kind: "mcp-app",
+      createdAt: CREATED_AT,
+      runId: null,
+      sourceThreadId: ThreadId.make("thread"),
+      itemId: TurnItemId.make(server),
+      revision: "1",
+      mcpApp: { attachmentId: server, server, tool: "show", resourceUri: "ui://demo/app" },
+    });
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, disabledMcpAppServers: ["plain"] });
+    onTestFinished(() => {
+      appAssets.clear();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    });
+    await using screen = await renderTimeline([app("plain"), app("weather")]);
+    const frames = () =>
+      [...screen.container.querySelectorAll("iframe")].map((frame) => frame.title);
+    await vi.waitFor(() => expect(frames()).toEqual(["weather app"]));
+    expect(appAssets).toEqual(new Set(["weather"]));
+    expect(screen.text()).toContain("Embedded app disabled for plain");
+
+    await act(() =>
+      persistClientSettingsPatch({ disabledMcpAppServers: ["weather"] }, async () => {}),
+    );
+    await vi.waitFor(() => expect(frames()).toEqual(["plain app"]));
+    expect(screen.text()).toContain("Embedded app disabled for weather");
+  });
+
   it.each([
     { targetEnvironment: ENVIRONMENT_ID, href: `/${ENVIRONMENT_ID}/older-thread`, refresh: true },
     {

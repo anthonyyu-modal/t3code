@@ -1,10 +1,14 @@
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  disabledMcpApps,
+  parseMcpAppServerList,
+} from "@t3tools/client-runtime/mcp-apps/preferences";
 import { AsyncResult } from "effect/reactivity";
 import { View } from "react-native";
 
-import { AppText as Text } from "../../../../components/ui/AppText";
+import { AppText as Text, AppTextInput } from "../../../../components/ui/AppText";
 import { ListChoiceRow } from "../../../../components/ui/ListChoiceRow";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../../state/preferences";
 import { useAtomCommand } from "../../../../state/use-atom-command";
@@ -27,6 +31,9 @@ export function ToolCallsAppearanceSection() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const selected = AsyncResult.isSuccess(preferences)
     ? (preferences.value.toolCallVisibility ?? "showAll")
+    : null;
+  const disabledServers = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.disabledMcpAppServers ?? []).join(", ")
     : null;
 
   return (
@@ -51,6 +58,25 @@ export function ToolCallsAppearanceSection() {
           shows only final answers. Approvals, questions, and errors always show.
         </T>
       </Text>
+      <SettingsSection title={disabledMcpApps.title}>
+        <AppTextInput
+          key={disabledServers}
+          accessibilityLabel={disabledMcpApps.title}
+          defaultValue={disabledServers ?? ""}
+          editable={disabledServers !== null}
+          placeholder={disabledMcpApps.placeholder}
+          autoCapitalize="none"
+          autoCorrect={false}
+          className="min-h-12 px-4 py-3 text-base text-foreground"
+          onEndEditing={({ nativeEvent }) => {
+            const servers = parseMcpAppServerList(nativeEvent.text);
+            if (servers.join(", ") !== disabledServers) {
+              void savePreferences({ disabledMcpAppServers: servers });
+            }
+          }}
+        />
+      </SettingsSection>
+      <Text className="px-2 text-sm text-foreground-muted">{disabledMcpApps.description}</Text>
     </View>
   );
 }

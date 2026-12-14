@@ -38,6 +38,10 @@ import {
   managedUpdatesMessage,
 } from "@t3tools/client-runtime/contract-labels";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
+import {
+  disabledMcpApps,
+  parseMcpAppServerList,
+} from "@t3tools/client-runtime/mcp-apps/preferences";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
@@ -622,6 +626,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt`Tool calls in chat`]
       : []),
+    ...(settings.disabledMcpAppServers.length > 0 ? [disabledMcpApps.title] : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt`Screen reader announcements`]
       : []),
@@ -757,6 +762,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
       toolCallVisibility: DEFAULT_UNIFIED_SETTINGS.toolCallVisibility,
+      disabledMcpAppServers: DEFAULT_UNIFIED_SETTINGS.disabledMcpAppServers,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
@@ -1496,6 +1502,33 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="activity" title={gt`Activity`}>
         <ToolCallVisibilityRow />
+        <SettingsRow
+          {...forkSetting("disabled-mcp-apps")}
+          description={disabledMcpApps.description}
+          resetAction={
+            settings.disabledMcpAppServers.length > 0 ? (
+              <SettingResetButton
+                // oxlint-disable-next-line t3code/no-untranslated-copy -- anthonyyu-modal/t3code's own copy stays English (FORK.md)
+                ariaLabel="Enable all MCP apps"
+                onClick={() => updateSettings({ disabledMcpAppServers: [] })}
+              />
+            ) : null
+          }
+          control={
+            <DraftInput
+              aria-label={disabledMcpApps.title}
+              className="w-full sm:w-56"
+              placeholder={disabledMcpApps.placeholder}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={settings.disabledMcpAppServers.join(", ")}
+              onCommit={(value) =>
+                updateSettings({ disabledMcpAppServers: parseMcpAppServerList(value) })
+              }
+            />
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt`Screen reader`}>

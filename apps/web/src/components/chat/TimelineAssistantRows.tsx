@@ -1,3 +1,4 @@
+import { disabledMcpApps } from "@t3tools/client-runtime/mcp-apps/preferences";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
@@ -8,6 +9,7 @@ import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
+import { useClientSettings, useClientSettingsHydrated } from "~/hooks/useSettings";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -386,6 +388,18 @@ export function HtmlRenderTimelineRow({
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);
   const { awaitingUser } = use(TimelineRowActivityCtx);
+  const hydrated = useClientSettingsHydrated();
+  const disabled = useClientSettings((settings) =>
+    settings.disabledMcpAppServers.includes(row.mcpApp.server),
+  );
+  if (!hydrated) return null;
+  if (disabled) {
+    return (
+      <p className="px-1 text-muted-foreground text-xs">
+        {disabledMcpApps.notice(row.mcpApp.server)}
+      </p>
+    );
+  }
 
   return (
     <div className="min-w-0 px-1">
