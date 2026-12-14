@@ -1,6 +1,8 @@
 import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import * as Dialog from "../../components/ui/Dialog";
+import { useAtomValue } from "@effect/atom-react";
+import { disabledMcpApps } from "@t3tools/client-runtime/mcp-apps/preferences";
 import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
 import {
   makeMcpAppHost,
@@ -47,6 +49,7 @@ import {
 } from "../../state/entities";
 import { mcpAppEnvironment } from "../../state/mcpApps";
 import { orchestrationEnvironment } from "../../state/orchestration";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { useEnvironmentQuery } from "../../state/query";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -98,8 +101,7 @@ function storedToolCall(
   };
 }
 
-/** WebViews reload when moved; tear down inline before opening fullscreen and recreate it on return. */
-export function ThreadMcpApp(props: {
+interface ThreadMcpAppProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly conversationThreadId: ThreadId;
@@ -110,7 +112,23 @@ export function ThreadMcpApp(props: {
   readonly displayMode?: "inline" | "fullscreen";
   readonly onExitFullscreen?: () => void;
   readonly height?: number;
-}) {
+}
+
+export function ThreadMcpApp(props: ThreadMcpAppProps) {
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  if (!AsyncResult.isSuccess(preferences)) return null;
+  if (preferences.value.disabledMcpAppServers?.includes(props.app.server)) {
+    return (
+      <Text className="mb-2 text-sm text-foreground-muted">
+        {disabledMcpApps.notice(props.app.server)}
+      </Text>
+    );
+  }
+  return <McpAppWebView {...props} />;
+}
+
+/** WebViews reload when moved; tear down inline before opening fullscreen and recreate it on return. */
+function McpAppWebView(props: ThreadMcpAppProps) {
   const m = useMessages();
   const gt = useGT();
   const [height, setHeight] = useState(MCP_APP_INLINE_MAX_HEIGHT);

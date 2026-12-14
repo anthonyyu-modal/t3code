@@ -189,6 +189,7 @@ export interface Preferences {
   /** Unset means off; on, a thread opens at its last user message instead of its end. */
   readonly openThreadsAtLastUserMessage?: boolean;
   readonly threadSwipes?: ThreadSwipePreferences;
+  readonly disabledMcpAppServers?: ReadonlyArray<string>;
   /** Thread list card layout, stored like the web client's `sidebarRowLayout`. */
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** When `threadRowLayout` was last set here or by an agent; only newer agent sets apply. */
@@ -310,6 +311,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     toolCallVisibility?: ToolCallVisibility;
     openThreadsAtLastUserMessage?: boolean;
     threadSwipes?: ThreadSwipePreferences;
+    disabledMcpAppServers?: ReadonlyArray<string>;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     threadRowLayoutSetAt?: string;
     sidebarThreadGroupTint?: boolean;
@@ -508,6 +510,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isThreadSwipePreferences(parsed.threadSwipes)) {
     preferences.threadSwipes = parsed.threadSwipes;
+  }
+  if (Array.isArray(parsed.disabledMcpAppServers)) {
+    preferences.disabledMcpAppServers = parsed.disabledMcpAppServers.filter(
+      (name) => typeof name === "string",
+    );
   }
   if (typeof parsed.threadRowLayout === "object" && parsed.threadRowLayout !== null) {
     preferences.threadRowLayout = Object.fromEntries(
