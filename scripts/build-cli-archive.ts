@@ -608,6 +608,8 @@ const signWindowsExecutable = Effect.fn("signWindowsExecutable")(function* (
 });
 
 const ELF_ET_EXEC = 2;
+const ELF_ET_DYN = 3;
+const ELF_PT_LOAD = 1;
 const ELF_PT_NOTE = 4;
 const ELF_PT_PHDR = 6;
 const ELF64_PHDR_SIZE = 56;
@@ -616,7 +618,7 @@ const UEK_MAX_NOTE_SEGMENT_BYTES = 4 * 1024 * 1024;
 /**
  * Oracle UEK kernels refuse (ENOEXEC) an ELF whose last PT_NOTE is over 4 MiB, and --build-sea
  * grows node's PT_NOTE with the SEA blob. Split it, node's notes last (node scans every PT_NOTE
- * for the blob); the blob's PT_NOTE takes the PT_PHDR slot, which non-PIE executables don't use.
+ * for the blob). PIE needs PT_PHDR, so use the padding Node reserves behind the table.
  * Mutates `bytes`; returns the blob segment's size, or null when the last PT_NOTE is in bounds.
  */
 export function splitSeaBlobNoteSegment(bytes: Uint8Array): number | null {
@@ -661,14 +663,45 @@ export function splitSeaBlobNoteSegment(bytes: Uint8Array): number | null {
     throw new Error("the last PT_NOTE does not hold node's notes followed by the SEA blob");
   }
 
-  if (view.getUint16(0x10, true) !== ELF_ET_EXEC) {
-    throw new Error("expected a non-PIE executable, whose PT_PHDR can be reused");
-  }
   const phdr = indexes.find((index) => typeOf(index) === ELF_PT_PHDR);
-  if (phdr === undefined) throw new Error("no PT_PHDR entry to reuse");
+  if (phdr === undefined) throw new Error("missing PT_PHDR");
+  const fileType = view.getUint16(0x10, true);
+  let slot = phdr;
+  if (fileType === ELF_ET_DYN) {
+    // patchelf shrinks PT_PHDR to exactly the table's size. Extend it by one header
+    // only if the bytes are mapped, empty and clear of the following file contents.
+    const start = header(phnum);
+    const end = header(phnum + 1);
+    const load = indexes.find((i) => typeOf(i) === ELF_PT_LOAD && u64(header(i) + 8) === 0);
+    const overlaps = (offset: number) => offset > 0 && offset < end;
+    const shoff = u64(0x28);
+    const shentsize = view.getUint16(0x3a, true);
+    const shnum = view.getUint16(0x3c, true);
+    if (
+      load === undefined ||
+      end > u64(header(load) + 32) ||
+      end > bytes.length ||
+      u64(header(phdr) + 8) !== phoff ||
+      overlaps(shoff) ||
+      indexes.some((i) => i !== phdr && overlaps(u64(header(i) + 8))) ||
+      bytes.subarray(start, end).some((byte) => byte !== 0)
+    ) {
+      throw new Error("no spare space for a PIE program header");
+    }
+    for (let i = 0; i < shnum; i++) {
+      if (overlaps(u64(shoff + i * shentsize + 24))) {
+        throw new Error("PIE program header would overlap a section");
+      }
+    }
+    slot = phnum;
+    view.setUint16(0x38, phnum + 1, true);
+    for (const field of [32, 40]) setU64(header(phdr) + field, end - phoff);
+  } else if (fileType !== ELF_ET_EXEC) {
+    throw new Error("unexpected ELF executable type");
+  }
 
   const blobSize = segmentEnd - blobStart;
-  const [blobSlot, notesSlot] = phdr < note ? [phdr, note] : [note, phdr];
+  const [blobSlot, notesSlot] = slot < note ? [slot, note] : [note, slot];
   // A copy, not `bytes.slice`: on a Buffer that returns a view into the file.
   const original = Uint8Array.from(bytes.subarray(noteHeader, noteHeader + ELF64_PHDR_SIZE));
   const originalView = new DataView(original.buffer);

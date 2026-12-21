@@ -330,9 +330,32 @@ describe("splitSeaBlobNoteSegment", () => {
     expect(Buffer.compare(bytes, original)).toBe(0);
   });
 
-  it("refuses a position-independent executable, which needs its PT_PHDR", () => {
+  it("retains PT_PHDR for PIE and appends a note header in mapped padding", () => {
+    const { bytes: src, buildIdSize } = fakeSeaExecutable(5 * MiB, ET_DYN);
+    const bytes = new Uint8Array(src.length + 2 * PHDR_SIZE);
+    const view = new DataView(bytes.buffer);
+    const start = 64 + 2 * PHDR_SIZE;
+    const notes = start + 2 * PHDR_SIZE;
+    bytes.set(src.subarray(0, start));
+    bytes.set(src.subarray(start), notes);
+    view.setUint16(0x38, 3, true);
+    writePhdr(view, 64, PT_PHDR, 64, 3 * PHDR_SIZE);
+    writePhdr(view, 64 + PHDR_SIZE, PT_NOTE, notes, bytes.length - notes);
+    writePhdr(view, start, 1, 0, bytes.length);
+    const blob = splitSeaBlobNoteSegment(bytes);
+    expect(view.getUint16(0x38, true)).toBe(4);
+    expect(view.getUint32(64, true)).toBe(PT_PHDR);
+    expect(view.getBigUint64(64 + 32, true)).toBe(BigInt(4 * PHDR_SIZE));
+    expect(view.getBigUint64(64 + 40, true)).toBe(BigInt(4 * PHDR_SIZE));
+    expect(noteSegments(bytes)).toMatchObject([
+      { names: ["NODE_SEA_BLOB"], size: blob },
+      { names: ["GNU"], size: buildIdSize },
+    ]);
+  });
+
+  it("refuses a PIE with no spare program header space", () => {
     const { bytes } = fakeSeaExecutable(5 * MiB, ET_DYN);
 
-    expect(() => splitSeaBlobNoteSegment(bytes)).toThrow("expected a non-PIE executable");
+    expect(() => splitSeaBlobNoteSegment(bytes)).toThrow("no spare space");
   });
 });
