@@ -202,6 +202,14 @@ function encodeWhenAst(node: KeybindingWhenNode): string {
   }
 }
 
+// The fork shipped Cite before upstream added the same action under Chat.
+// Recognize it on every read, including when another invalid rule prevents startup writes.
+function migrateCiteCommand(entry: unknown): unknown {
+  return Predicate.isObject(entry) && entry.command === "composer.citeSelection"
+    ? { ...entry, command: "chat.citeSelection" }
+    : entry;
+}
+
 const RawKeybindingsEntries = fromLenientJson(Schema.Array(Schema.Unknown));
 const RawKeybindingsEntriesPrettyJson = fromJsonStringPretty(Schema.Array(Schema.Unknown));
 const decodeKeybindingRuleExit = Schema.decodeUnknownExit(KeybindingRule);
@@ -349,7 +357,7 @@ const make = Effect.gen(function* () {
     );
 
     return rawConfig.map((entry) => {
-      const decodedRule = decodeKeybindingRuleExit(entry);
+      const decodedRule = decodeKeybindingRuleExit(migrateCiteCommand(entry));
       if (
         decodedRule._tag === "Success" &&
         decodeResolvedKeybindingFromConfigExit(decodedRule.value)._tag === "Success"
@@ -386,7 +394,7 @@ const make = Effect.gen(function* () {
     const keybindings: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
     for (const [index, entry] of decodedEntries.value.entries()) {
-      const decodedRule = decodeKeybindingRuleExit(entry);
+      const decodedRule = decodeKeybindingRuleExit(migrateCiteCommand(entry));
       if (decodedRule._tag === "Failure") {
         const detail = Cause.pretty(decodedRule.cause);
         issues.push(invalidEntryIssue(index, detail));
@@ -616,12 +624,17 @@ const make = Effect.gen(function* () {
       const replacements = matchedDefaults.filter(
         ({ add, replaceWith }) => replaceWith && (!add || defaultsToAppend.includes(add)),
       );
-      if (defaultsToAppend.length > 0 || replacements.length > 0) {
+      const entries = runtimeConfig.entries.map(migrateCiteCommand);
+      if (
+        defaultsToAppend.length > 0 ||
+        replacements.length > 0 ||
+        entries.some((entry, i) => entry !== runtimeConfig.entries[i])
+      ) {
         // With no issues every entry decoded, so the written-back raw entries line up by index.
         const updatedConfig = customConfig.map(
           (entry, index) =>
             replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
-            runtimeConfig.entries[index],
+            entries[index],
         );
         yield* writeConfigAtomically([...defaultsToAppend, ...updatedConfig]);
       }

@@ -148,6 +148,46 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect(
+    "upgrades the fork's Cite command before startup validation and keeps it editable",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+        const cite = {
+          key: "c",
+          command: "composer.citeSelection",
+          when: "!terminalFocus",
+          note: "mine",
+        };
+        const usage = { key: "c", command: "usage.cost", when: "usagePageOpen" };
+        yield* fs.writeFileString(keybindingsConfigPath, JSON.stringify([usage, cite]));
+        const service = yield* Keybindings.Keybindings;
+        const config = yield* service.loadConfigState;
+        assert.deepEqual(config.issues, []);
+        assert.isTrue(
+          config.keybindings.some(
+            (r) => r.command === "chat.citeSelection" && r.shortcut.key === "c",
+          ),
+        );
+        yield* service.syncDefaultKeybindingsOnStartup;
+        const saved = yield* fs.readFileString(keybindingsConfigPath);
+        assert.deepEqual(JSON.parse(saved).slice(-2), [
+          usage,
+          { ...cite, command: "chat.citeSelection" },
+        ]);
+        yield* service.syncDefaultKeybindingsOnStartup;
+        assert.equal(yield* fs.readFileString(keybindingsConfigPath), saved);
+        const removed = yield* service.removeKeybindingRule({
+          key: "c",
+          command: "chat.citeSelection",
+          when: cite.when,
+        });
+        assert.isFalse(removed.keybindings.some((r) => r.command === "chat.citeSelection"));
+        assert.isTrue(removed.keybindings.some((r) => r.command === "usage.cost"));
+      }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("ignores invalid entries in runtime and reports them as issues", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
