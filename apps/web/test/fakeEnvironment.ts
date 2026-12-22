@@ -235,6 +235,8 @@ function run(
 export interface FakeThread {
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
+  readonly forkOf?: ThreadId;
+  readonly userAuthoredMessageCount?: number;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
   readonly providerSubagentOf?: ThreadId;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
@@ -286,7 +288,8 @@ export function threadWithHistory(
   return { id, title: `Thread ${name}`, modelSelection, runs, items };
 }
 
-const parentOf = (thread: FakeThread) => thread.sideChatOf ?? thread.providerSubagentOf;
+const parentOf = (thread: FakeThread) =>
+  thread.sideChatOf ?? thread.providerSubagentOf ?? thread.forkOf;
 
 function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const latest = thread.runs.at(-1);
@@ -309,7 +312,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
-      relationshipToParent: thread.providerSubagentOf ? "subagent" : null,
+      relationshipToParent: thread.providerSubagentOf ? "subagent" : thread.forkOf ? "fork" : null,
       ...(thread.sideChatOf ? { sideChat: true } : {}),
     },
     forkedFrom: null,
@@ -323,6 +326,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     latestVisibleMessage: null,
     latestUserMessageAt: AT,
     hasActionableProposedPlan: false,
+    userAuthoredMessageCount: thread.userAuthoredMessageCount,
     itemCount: thread.items.length,
     visibleItemCount: thread.items.length,
     createdAt: AT,
@@ -467,9 +471,12 @@ const handlers: Record<string, (input: never) => unknown> = {
         if (command.type !== "thread.fork" || shellSubscriber === null)
           return Effect.succeed({ sequence: sequence + 1 });
         const fork: FakeThread = {
+          userAuthoredMessageCount: 0,
           id: command.targetThreadId,
           title: command.title ?? (command.sideChat ? "Side chat" : "Fork"),
-          ...(command.sideChat ? { sideChatOf: command.sourceThreadId } : {}),
+          ...(command.sideChat
+            ? { sideChatOf: command.sourceThreadId }
+            : { forkOf: command.sourceThreadId }),
           runs: [],
           items: [],
         };

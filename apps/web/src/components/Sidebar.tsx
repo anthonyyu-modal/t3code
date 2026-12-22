@@ -50,6 +50,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import {
+  placeLiveForks,
   pinnedThreadsByGroup,
   threadGroupPinTargets,
 } from "@t3tools/client-runtime/state/thread-groups";
@@ -657,8 +658,9 @@ function useSidebarThreads(input: {
     olderSettledShelf,
     shelves.listedSettledThreads,
   );
-  const { settledCount, hiddenSettledCount, visibleWorkingThreads } = shelves;
+  const { settledCount, hiddenSettledCount } = shelves;
   const branches = new Map<string, ForkBranch>();
+  const visibleWorkingThreads = layoutGroupForks(shelves.visibleWorkingThreads, branches);
   const pinnedThreads = layoutGroupForks(partition.pinnedThreads, branches);
   const activeThreads =
     folderGroups === null
@@ -683,18 +685,21 @@ function useSidebarThreads(input: {
           return {
             group: folder.group,
             collapsed,
-            threads: listsAll
-              ? folder.threads
-              : [
-                  ...folder.threads.slice(0, previewCount),
-                  ...routeThreadOnly(tail, routeRowThreadKey),
-                ],
+            threads: layoutGroupForks(
+              listsAll
+                ? folder.threads
+                : [
+                    ...folder.threads.slice(0, previewCount),
+                    ...routeThreadOnly(tail, routeRowThreadKey),
+                  ],
+              branches,
+            ),
             hiddenThreads: listsAll ? EMPTY_THREADS : hidden,
             canShowLess: showAll && hidden.length > 0,
           };
         });
   const visibleQuickThreads = quickShelfExpanded
-    ? quickThreads
+    ? layoutGroupForks(quickThreads, branches)
     : routeThreadOnly(quickThreads, routeRowThreadKey);
   const orderedThreads = [
     ...pinnedThreads,
@@ -847,22 +852,17 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             };
           },
   });
-  // Quick (fork) is a view of Active: threads where the user has written at most N messages. Its
-  // rows cannot be reordered by hand, so the latest activity, usually the last finished run, goes
-  // first.
+  const {
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+    quickThreads: quick,
+  } = placeLiveForks(partition, (thread) => isQuickSidebarThread(thread, quickThreadMaxMessages));
   const quickThreads = sortInboxThreadsByReturn(
-    partition.activeThreads.filter((thread) =>
-      isQuickSidebarThread(thread, quickThreadMaxMessages),
-    ),
+    quick,
     inboxObservation.returnedAt,
     partition.visibleThreads,
   );
-  const activeThreads =
-    quickThreads.length === 0
-      ? partition.activeThreads
-      : partition.activeThreads.filter(
-          (thread) => !isQuickSidebarThread(thread, quickThreadMaxMessages),
-        );
   const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
     threads: partition.visibleThreads,
     serverConfigs,
@@ -871,9 +871,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   return {
     pinnedThreads:
       optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
-        ? partition.pinnedThreads
+        ? pinnedThreads
         : orderItemsByPreferredIds({
-            items: partition.pinnedThreads,
+            items: pinnedThreads,
             preferredIds: optimisticDrop.order,
             getId: threadShellKey,
           }),
@@ -887,7 +887,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             getId: threadShellKey,
           }),
     quickThreads,
-    workingThreads: partition.workingThreads,
+    workingThreads,
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     visibleThreads: partition.visibleThreads,
@@ -4178,17 +4178,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "quick" ||
                         section === "working";
                       const outline = outlines.get(threadKey);
-                      const branch =
-                        outline && !outline.collapsed ? branches.get(threadKey) : undefined;
-                      const rowVariant = outline
-                        ? "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                      const branch = outline?.collapsed ? undefined : branches.get(threadKey);
+                      const rowVariant =
+                        outline || branch?.parentKey
+                          ? "outline"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       const children =
                         isCard && !outline?.collapsed ? sideChats.get(threadKey) : undefined;
                       return (

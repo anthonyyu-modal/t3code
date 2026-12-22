@@ -1,5 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { MessageId, RunId, type OrchestrationV2Run } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -276,7 +280,7 @@ const forkButton = page.getByRole("button", { name: "Fork chat", exact: true });
 const forkCommands = () => dispatchedCommands().filter((command) => command.type === "thread.fork");
 
 it("forks from the last response, opens the fork and leaves the draft behind", async () => {
-  const thread = threadWithHistory("fork-button", 2);
+  const thread = { ...threadWithHistory("fork-button", 2), userAuthoredMessageCount: 8 };
   let holdFork = true;
   await using _app = await renderThread(thread, {
     holdCommand: (command) => holdFork && command.type === "thread.fork",
@@ -303,6 +307,13 @@ it("forks from the last response, opens the fork and leaves the draft behind", a
     sourceThreadId: thread.id,
     sourcePoint: { type: "run", runId: thread.runs[1]!.id },
   });
+  const forkKey = scopedThreadKey(
+    scopeThreadRef(ENVIRONMENT_ID, forkCommands().at(-1)!.targetThreadId),
+  );
+  const sourceKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, thread.id));
+  await expect
+    .element(page.elementLocator(document.querySelector('[data-sidebar-row="' + forkKey + '"]')!))
+    .toHaveAttribute("data-sidebar-parent", sourceKey);
   expect(readComposerDraftPrompt(scopeThreadRef(ENVIRONMENT_ID, thread.id))).toBe("half-written");
 });
 

@@ -45,6 +45,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import {
   adjacentGroupMembers,
+  placeLiveForks,
   placePinnedGroups,
 } from "@t3tools/client-runtime/state/thread-groups";
 import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
@@ -1165,7 +1166,7 @@ describe("applySidebarThreadDrop", () => {
   });
 });
 
-describe("forks in thread groups", () => {
+describe("sidebar fork nesting", () => {
   const group = { id: "login", name: "Login" };
   const root = makeThread({ group });
   const fork = (id: string, parent = root) =>
@@ -1186,6 +1187,48 @@ describe("forks in thread groups", () => {
     expect(rows.map(key)).toEqual([root, a, c, d, b].map(key));
     expect(branches.get(key(c))).toMatchObject({ depth: 2, parentKey: key(a), last: false });
     expect(branches.get(key(d))).toMatchObject({ depth: 2, parentKey: key(c), last: true });
+  });
+
+  it("nests ungrouped forks without a group rail and leaves side chats separate", () => {
+    const source = makeThread();
+    const child = { ...fork("child"), group: null };
+    const nested = { ...fork("nested", child), group: null };
+    const sideChat = {
+      ...fork("side"),
+      group: null,
+      lineage: { ...child.lineage, sideChat: true as const },
+    };
+    const branches = new Map<string, ForkBranch>();
+    const rows = layoutGroupForks([nested, sideChat, source, child], branches);
+    expect(rows.map(key)).toEqual([sideChat, source, child, nested].map(key));
+    expect(branches.get(key(child))).toMatchObject({
+      parentKey: key(source),
+      depth: 1,
+      groupContinues: false,
+    });
+    expect(branches.get(key(nested))).toMatchObject({ parentKey: key(child), depth: 2 });
+    expect(branches.has(key(sideChat))).toBe(false);
+  });
+
+  it("keeps live forks together as they leave Quick, work or get pinned", () => {
+    const source = makeThread();
+    const child = { ...fork("child"), group: null };
+    const nested = { ...fork("nested", child), group: null };
+    const live = { pinnedThreads: [], activeThreads: [child, source], workingThreads: [nested] };
+    expect(placeLiveForks(live, () => true).quickThreads).toEqual([child, source, nested]);
+    expect(placeLiveForks(live, (t) => t !== nested).activeThreads).toEqual([
+      child,
+      source,
+      nested,
+    ]);
+    expect(
+      placeLiveForks({ ...live, pinnedThreads: [child], activeThreads: [source] }, () => true),
+    ).toEqual({
+      pinnedThreads: [child, nested],
+      quickThreads: [source],
+      activeThreads: [],
+      workingThreads: [],
+    });
   });
 
   it("does not reach across shelves, groups or machines to find a parent", () => {

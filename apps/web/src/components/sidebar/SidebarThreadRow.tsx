@@ -1877,6 +1877,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant !== "card") {
     const outline = variant === "outline";
     const depth = outline ? (props.forkDepth ?? 0) : 0;
+    // Ungrouped forks start one column earlier because there is no group header.
+    const indent = thread.group || depth === 0 ? depth : depth - 1;
     const multiline = variant === "folder-multiline" || (outline && depth === 0);
     const inFolder = inFolderVariant;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
@@ -1913,7 +1915,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) &&
-            (depth === 2 ? "ps-15" : depth === 1 ? "ps-10" : "ps-5"),
+            (indent === 2 ? "ps-15" : indent === 1 ? "ps-10" : "ps-5"),
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -1933,7 +1935,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               "pointer-events-none absolute -top-px bottom-0 w-2",
-              depth === 2 ? "start-13" : depth === 1 ? "start-8" : "start-3",
+              indent === 2 ? "start-13" : indent === 1 ? "start-8" : "start-3",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}

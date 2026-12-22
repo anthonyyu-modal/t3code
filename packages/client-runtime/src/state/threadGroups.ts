@@ -7,7 +7,8 @@ import {
   visibleThreadPullRequests,
 } from "../threadPullRequests.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
-import type { ThreadListSection } from "./threadList.ts";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import type { ThreadListPartition, ThreadListSection } from "./threadList.ts";
 
 type Grouped = { readonly group?: ThreadGroup | null | undefined };
 
@@ -28,6 +29,82 @@ export function threadGroups<T extends Grouped>(threads: readonly T[]) {
     else groups.set(thread.group.id, [thread]);
   }
   return groups;
+}
+
+// Only ordinary forks can be nested. An absent parent, a different environment or
+// a different explicit group starts a separate tree.
+export function threadForkTree(threads: readonly EnvironmentThreadShell[]) {
+  const byKey = new Map(
+    threads.map((t) => [scopedThreadKey(scopeThreadRef(t.environmentId, t.id)), t]),
+  );
+  const children = new Map<EnvironmentThreadShell, EnvironmentThreadShell[]>();
+  const roots: EnvironmentThreadShell[] = [];
+  for (const thread of threads) {
+    const source =
+      thread.forkedFrom?.type === "run"
+        ? thread.forkedFrom.threadId
+        : thread.lineage.parentThreadId;
+    const parent =
+      thread.lineage.relationshipToParent === "fork" && !thread.lineage.sideChat && source !== null
+        ? byKey.get(scopedThreadKey(scopeThreadRef(thread.environmentId, source)))
+        : undefined;
+    if (!parent || parent.group?.id !== thread.group?.id) {
+      roots.push(thread);
+      continue;
+    }
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(thread);
+    else children.set(parent, [thread]);
+  }
+  return { roots, children };
+}
+
+// Upstream already places explicit groups. Keep ungrouped live forks beside their
+// source without changing group membership, pins, or individual snooze/settle decisions.
+export function placeLiveForks(
+  {
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
+  }: Pick<
+    ThreadListPartition<EnvironmentThreadShell>,
+    "pinnedThreads" | "activeThreads" | "workingThreads"
+  >,
+  isQuick: (thread: EnvironmentThreadShell) => boolean,
+) {
+  const live = [...pinnedThreads, ...activeThreads, ...workingThreads];
+  const pinned = new Set(pinnedThreads);
+  const working = new Set(workingThreads);
+  const quick = new Set(activeThreads.filter(isQuick));
+  if (live.some((t) => !t.group && t.lineage.relationshipToParent === "fork")) {
+    const { roots, children } = threadForkTree(live.filter((t) => !t.group));
+    // A separately pinned fork starts its own family. Walk parent first so a
+    // newly pinned descendant carries its children with it.
+    for (const root of [...roots, ...pinnedThreads]) {
+      if (!children.has(root)) continue;
+      const family = [root];
+      for (const member of family) {
+        for (const child of children.get(member) ?? []) {
+          if (!pinned.has(child)) family.push(child);
+        }
+      }
+      if (family.length === 1) continue;
+      const pin = pinned.has(root);
+      const short = !pin && family.every(isQuick);
+      for (const member of family) {
+        if (pin) pinned.add(member);
+        working.delete(member);
+        if (short) quick.add(member);
+        else quick.delete(member);
+      }
+    }
+  }
+  return {
+    pinnedThreads: live.filter((t) => pinned.has(t)),
+    activeThreads: live.filter((t) => !pinned.has(t) && !working.has(t) && !quick.has(t)),
+    quickThreads: live.filter((t) => quick.has(t)),
+    workingThreads: live.filter((t) => working.has(t)),
+  };
 }
 
 // Each block takes its highest member's position in the shelf order. With `groupsFirst`, the
