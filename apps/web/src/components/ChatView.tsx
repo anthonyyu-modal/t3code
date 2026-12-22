@@ -3607,6 +3607,14 @@ export default function ChatView(props: ChatViewProps) {
     else if (consumeCommand()) await onForkFromRunStable(target);
   });
   const onForkLatest = forkTarget ? forkLatest : undefined;
+  const forkOffered = isServerThread && canOperateThread && canForkInView;
+  const forkDisabledReason = onForkLatest
+    ? null
+    : activeEnvironmentUnavailable
+      ? "Reconnect to fork this chat."
+      : phase === "running" || phase === "connecting"
+        ? "Available when this response finishes."
+        : messages(FORK_UNAVAILABLE);
   const onCompactContext = () => {
     if (compactDisabled) return;
     void sendStandaloneCommand("/compact", gt`Failed to compact context.`);
@@ -4586,6 +4594,8 @@ export default function ChatView(props: ChatViewProps) {
                                 sideChatAvailable={sideChat.available}
                                 sideChatDisabledReason={sideChatDisabledReason}
                                 onForkLatest={onForkLatest}
+                                forkOffered={forkOffered}
+                                forkDisabledReason={forkDisabledReason}
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }

@@ -413,6 +413,7 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
+import { ComposerForkButton } from "./ComposerForkButton";
 import { ComposerSideChatToggle } from "./ComposerSideChatToggle";
 import {
   armSideChat,
@@ -557,6 +558,8 @@ export interface ChatComposerProps {
   sideChatAvailable?: boolean;
   sideChatDisabledReason?: string | null;
   onForkLatest?: ForkLatest | undefined;
+  forkOffered?: boolean;
+  forkDisabledReason?: string | null;
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   environmentUnavailable: {
@@ -1573,8 +1576,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const sideChatThreadKey = scopedThreadKey(routeThreadRef);
   const sideChatArmed = useSideChatArmed(sideChatThreadKey);
-  const sideChatToggleOffered =
-    props.sideChatAvailable === true && !isEditingQueuedMessage && !activePendingProgress;
+  const threadActionsOffered = !isEditingQueuedMessage && !activePendingProgress;
+  const sideChatToggleOffered = props.sideChatAvailable === true && threadActionsOffered;
   const sideChatEnabled = sideChatToggleOffered && (props.sideChatDisabledReason ?? null) === null;
   const typedSideChatCommand =
     !isLiteralPendingAnswer && !isEditingQueuedMessage ? parseSideChatCommand(prompt) : null;
@@ -5038,6 +5041,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onToggle={handleToggleSideChatStable}
     />
   ) : null;
+  // The draft stays in this thread, so there is no command text to consume.
+  const handleForkStable = useStableCallback(async () => props.onForkLatest?.(() => true));
+  const composerForkButton =
+    props.forkOffered === true && threadActionsOffered ? (
+      <ComposerForkButton
+        disabledReason={props.forkDisabledReason ?? null}
+        onFork={handleForkStable}
+      />
+    ) : null;
   const composerForm = (
     <form
       ref={composerFormRef}
@@ -5510,10 +5522,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {(composerAttachButton || composerSideChatToggle) && !speechInput.freezesEditor ? (
+                {(composerAttachButton || composerSideChatToggle || composerForkButton) &&
+                !speechInput.freezesEditor ? (
                   <div className="me-2 flex shrink-0 items-center gap-1">
                     {composerAttachButton}
                     {composerSideChatToggle}
+                    {composerForkButton}
                   </div>
                 ) : null}
                 {keys.length > 0 ? (

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { MessageId, RunId, type OrchestrationV2Run } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -9,8 +9,9 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
@@ -22,7 +23,7 @@ import {
   type FakeDriver,
   type FakeThread,
 } from "../../../test/fakeEnvironment";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 
 vi.mock(
   "../../../../../packages/client-runtime/src/connection/driver.ts",
@@ -41,9 +42,10 @@ const insertText = (text: string) => cdp().send("Input.insertText", { text });
 async function renderThread(
   thread: FakeThread,
   options?: Parameters<typeof installFakeEnvironment>[1],
+  otherThreads: ReadonlyArray<FakeThread> = [],
 ) {
   await page.viewport(1400, 900);
-  const environment = installFakeEnvironment([thread], {
+  const environment = installFakeEnvironment([thread, ...otherThreads], {
     acceptCommands: true,
     ...options,
   });
@@ -268,4 +270,77 @@ it("hides the side chat toggle on a new draft thread before the first message", 
   await expect
     .element(page.getByRole("button", { name: "Toggle side chat", exact: true }))
     .not.toBeInTheDocument();
+});
+
+const forkButton = page.getByRole("button", { name: "Fork chat", exact: true });
+const forkCommands = () => dispatchedCommands().filter((command) => command.type === "thread.fork");
+
+it("forks from the last response, opens the fork and leaves the draft behind", async () => {
+  const thread = threadWithHistory("fork-button", 2);
+  let holdFork = true;
+  await using _app = await renderThread(thread, {
+    holdCommand: (command) => holdFork && command.type === "thread.fork",
+  });
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
+  await userEvent.click(editor);
+  await insertText("half-written");
+
+  // One click makes one fork, and a refused fork can be retried.
+  await userEvent.click(forkButton);
+  await expect.element(forkButton).toBeDisabled();
+  await vi.waitFor(() => expect(forkCommands()).toHaveLength(1));
+  await rejectPendingCommand("Forks are paused.");
+  await expect.element(page.getByText("Forks are paused.")).toBeVisible();
+  await expect.element(forkButton).toBeEnabled();
+
+  holdFork = false;
+  await userEvent.click(forkButton);
+  await expect
+    .element(page.getByRole("textbox", { name: `Message ${thread.title} fork`, exact: true }))
+    .toBeVisible();
+  expect(forkCommands()).toHaveLength(2);
+  expect(forkCommands().at(-1)).toMatchObject({
+    sourceThreadId: thread.id,
+    sourcePoint: { type: "run", runId: thread.runs[1]!.id },
+  });
+  expect(readComposerDraftPrompt(scopeThreadRef(ENVIRONMENT_ID, thread.id))).toBe("half-written");
+});
+
+it("waits for a response that is still being written", async () => {
+  const base = threadWithHistory("fork-button-running", 2);
+  const thread: FakeThread = {
+    ...base,
+    runs: [
+      base.runs[0]!,
+      {
+        ...base.runs[1]!,
+        status: "running",
+        startedAt: DateTime.makeUnsafe("2026-03-17T19:13:00.000Z"),
+        completedAt: null,
+      },
+    ],
+  };
+  await using _app = await renderThread(thread);
+
+  await expect.element(forkButton).toBeDisabled();
+  await userEvent.hover(page.elementLocator(forkButton.element().parentElement!));
+  await expect.element(page.getByText("Available when this response finishes.")).toBeVisible();
+});
+
+it("forks a side chat from its own pane", async () => {
+  const parent = threadWithHistory("fork-button-parent", 1);
+  const sideChat = { ...threadWithHistory("fork-button-side", 1), sideChatOf: parent.id };
+  await using _app = await renderThread(parent, {}, [sideChat]);
+  await act(() =>
+    useRightPanelStore
+      .getState()
+      .openThread(scopeThreadRef(ENVIRONMENT_ID, parent.id), sideChat.id),
+  );
+  const pane = page.getByTestId("side-thread-pane");
+  await expect.element(pane.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
+
+  await userEvent.click(pane.getByRole("button", { name: "Fork chat", exact: true }));
+  await vi.waitFor(() =>
+    expect(forkCommands()).toEqual([expect.objectContaining({ sourceThreadId: sideChat.id })]),
+  );
 });
