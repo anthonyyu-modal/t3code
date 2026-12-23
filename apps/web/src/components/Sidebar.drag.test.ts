@@ -40,7 +40,8 @@ function layout(
       item.kind === "marker" &&
       (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
-      item.kind === "group" || (item.kind === "thread" && item.group !== undefined)
+      item.kind === "group" ||
+      (item.kind === "thread" && (item.group !== undefined || item.parentKey !== undefined))
         ? 36 * scale
         : item.kind === "thread"
           ? (item.section === "pinned" || item.section === "active" || item.section === "quick"
@@ -437,6 +438,33 @@ describe("sidebar drag projection", () => {
     expect(strategy({ ...args, index: 2, overIndex: 2 })).toBe(moved);
     const smaller = layout(pinned, "p1", "a1", 0.75);
     expect(strategy({ ...smaller, index: 2 })?.y).toBe(-62.5);
+  });
+
+  it("opens a single gap for a fork tree and never inserts an unrelated card inside it", () => {
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      divider,
+      thread("before", "active"),
+      thread("root", "active"),
+      { kind: "thread", section: "active", key: "child", parentKey: "root" },
+      { kind: "thread", section: "active", key: "nested", parentKey: "child" },
+      { kind: "thread", section: "active", key: "sibling", parentKey: "root" },
+      thread("after", "active"),
+      settledHeader,
+    ];
+    const input = { items, settledOrder: [], settledExpanded: false };
+    const family = ["root", "child", "nested", "sibling"];
+    const crossed = preview(input, "before", "child");
+    expect(family.map((key) => crossed.get(key)?.y)).toEqual([-83, -83, -83, -83]);
+    expect(preview(input, "root", "after").get("after")?.y).toBe(-(83 + 3 * 37));
+    expect(preview(input, "child", "sibling").get("sibling")?.y).toBe(-74);
+    expect(resolveSidebarDropTarget(items, "after", "nested")?.activeOrder).toEqual([
+      "before",
+      "after",
+      ...family,
+    ]);
+    expect(resolveSidebarDropTarget(items, "child", "nested")?.stays).toBe(true);
+    expect(resolveSidebarDropTarget(items, "child", "after")).toBeNull();
   });
 
   it("keeps a group heading with its members while a thread or the group moves", () => {

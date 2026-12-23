@@ -245,6 +245,8 @@ export type SidebarListItem =
       readonly kind: "thread";
       readonly key: string;
       readonly section: SidebarSection;
+      /** The visible source of a nested fork. */
+      readonly parentKey?: string | undefined;
       /** The thread group this row lists under. */
       readonly group?: string;
       /** A member of a collapsed group. It keeps its place in the order and draws no row. */
@@ -284,6 +286,8 @@ type SidebarDropTarget = {
   readonly activeOrder: readonly string[];
   /** The headings and threads of the target section, in the order the drop gives them. */
   readonly rows: readonly string[];
+  /** Only siblings compete for order keys. Descendants keep their own keys and pins. */
+  readonly peers?: readonly string[];
   /** The group the dropped thread ends in. */
   readonly group: string | null;
   /**
@@ -305,6 +309,27 @@ const inGroup = (item: SidebarListItem | undefined, group: string) =>
 const hiddenIn = (item: SidebarListItem | undefined, group: string) =>
   item?.kind === "thread" && item.group === group && item.hidden === true;
 
+/** The outline is in preorder. Indentation stops at two levels, ancestry does not. */
+export function sidebarDragBlock(items: readonly SidebarListItem[], start: number) {
+  const head = items[start];
+  if (!head || head.kind === "marker") return [];
+  const block = [head];
+  const keys = new Set([head.key]);
+  for (let i = start + 1; i < items.length; i++) {
+    const item = items[i]!;
+    if (item.kind !== "thread" || item.section !== head.section) break;
+    if (
+      head.kind === "group"
+        ? item.group !== head.group
+        : !item.parentKey || !keys.has(item.parentKey)
+    )
+      break;
+    block.push(item);
+    keys.add(item.key);
+  }
+  return block;
+}
+
 /**
  * Where a drag over `overId` puts the dragged row. A thread dropped under a group's heading or
  * between its members joins the group; dropped anywhere else in Pinned or Active, it leaves its
@@ -317,13 +342,32 @@ export function resolveSidebarDropTarget(
   overId: string,
 ): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
-  const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
+  let overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
   const active = items[activeIndex];
-  const over = items[overIndex];
+  let over = items[overIndex];
   if (!active || !over || active.kind === "marker") return null;
-  let end = activeIndex + 1;
-  if (active.kind === "group") while (inGroup(items[end], active.group)) end += 1;
-  const block = items.slice(activeIndex, end);
+  const block = sidebarDragBlock(items, activeIndex);
+  const end = activeIndex + block.length;
+  // A drop beside a fork goes beside its entire branch. Within a branch a fork
+  // can trade places with siblings, but a reorder cannot change its source.
+  const parent = active.kind === "thread" ? active.parentKey : undefined;
+  const sameShelf = over.kind === "thread" && active.section === over.section;
+  if (overIndex >= activeIndex && overIndex < end) {
+    overIndex = activeIndex;
+    over = active;
+  } else if (over.kind === "thread") {
+    const peerParent = sameShelf ? parent : undefined;
+    while (over.kind === "thread" && over.parentKey && over.parentKey !== peerParent) {
+      const key = over.parentKey;
+      do {
+        overIndex -= 1;
+      } while (overIndex >= 0 && sidebarListItemId(items[overIndex]!) !== key);
+      if (overIndex < 0) return null;
+      over = items[overIndex]!;
+    }
+    if (over.kind !== "thread" || over.parentKey !== peerParent) return null;
+    if (overIndex > activeIndex) overIndex += sidebarDragBlock(items, overIndex).length - 1;
+  }
   const rest = [...items.slice(0, activeIndex), ...items.slice(end)];
   const down = overIndex > activeIndex;
   let at = down ? Math.max(activeIndex, overIndex - block.length + 1) : overIndex;
@@ -348,8 +392,11 @@ export function resolveSidebarDropTarget(
   const section = sectionAtSidebarSlot(moved, at);
   if (section === "quick" || section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
+  if (parent && section === active.section && !sameShelf) return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
+  const peers: string[] = [];
+  const peerParent = active.section === section ? parent : undefined;
   const pinnedRows: string[] = [];
   const activeRows: string[] = [];
   let listsGroup = active.kind === "group" || active.group !== undefined;
@@ -367,9 +414,11 @@ export function resolveSidebarDropTarget(
       continue;
     }
     (currentSection === "pinned" ? pinnedRows : activeRows).push(item.key);
-    if (item.kind === "thread")
+    if (item.kind === "thread") {
       (currentSection === "pinned" ? pinnedOrder : activeOrder).push(item.key);
-    else if (currentSection === section) listsGroup = true;
+      if (currentSection === section && (item === active || item.parentKey === peerParent))
+        peers.push(item.key);
+    } else if (currentSection === section) listsGroup = true;
   }
   const before = moved[at - 1];
   const after = moved[at + block.length];
@@ -412,7 +461,10 @@ export function resolveSidebarDropTarget(
     }
     // In Active, a unit is bounded only by units of its own kind.
     if (section === "active" && loose(item) === (group !== null)) return lead(index + step, step);
-    if (loose(item)) return item.key;
+    if (loose(item)) {
+      if (item.kind === "thread" && item.parentKey) return lead(index + step, step);
+      return item.key;
+    }
     let first = index;
     while (inGroup(moved[first - 1], item.group!)) first -= 1;
     if (item.kind === "group") first += 1;
@@ -421,7 +473,7 @@ export function resolveSidebarDropTarget(
     return inGroup(member, item.group!) ? sidebarListItemId(member!) : lead(index + step, step);
   };
   const joins = active.kind === "thread" && group !== null;
-  const next = items[activeIndex + 1];
+  const next = items[end];
   const heir =
     active.kind === "thread" &&
     active.group !== undefined &&
@@ -440,6 +492,10 @@ export function resolveSidebarDropTarget(
     pinnedOrder,
     activeOrder,
     rows: section === "pinned" ? pinnedRows : section === "active" ? activeRows : [],
+    ...(section !== "settled" &&
+    peers.length < (section === "pinned" ? pinnedOrder : activeOrder).length
+      ? { peers }
+      : {}),
     group,
     ...(listsGroup && section !== "settled"
       ? {
@@ -598,7 +654,7 @@ export function planSidebarThreadDrop(input: {
   readonly supportsSettlement?: boolean;
   readonly target: Pick<
     SidebarDropTarget,
-    "section" | "pinnedOrder" | "activeOrder" | "bounds" | "heir" | "above" | "stays"
+    "section" | "pinnedOrder" | "activeOrder" | "bounds" | "heir" | "above" | "stays" | "peers"
   >;
   readonly pinnedOrder: readonly string[];
   readonly pinnedKeysById: ReadonlyMap<string, string | null | undefined>;
@@ -697,8 +753,9 @@ export function planSidebarThreadDrop(input: {
       // With no key to write, a thread that changes section takes that section's default place.
       return activeSection === target.section ? null : [];
     }
+    const peers = target.peers ?? order;
     const assignments = planPinnedReorder({
-      orderedIds: order.filter((key) => writable.has(key) || keysById.get(key) != null),
+      orderedIds: peers.filter((key) => writable.has(key) || keysById.get(key) != null),
       keysById,
       movedId: activeKey,
       writableIds: writable,
@@ -706,13 +763,20 @@ export function planSidebarThreadDrop(input: {
       topKey: target.section === "active" ? activeOrderKeyAt(Date.now()) : null,
     });
     if (assignments.some(({ id }) => !writable.has(id))) return null;
+    // Rebalancing an inherited pin must never silently pin the other forks.
+    if (
+      target.peers &&
+      target.section === "pinned" &&
+      assignments.some(({ id }) => id !== activeKey && keysById.get(id) == null)
+    )
+      return null;
 
     // Keyless Active rows sort before keyed rows; keyless Pinned rows sort after them.
     // Materializing any row across a frozen keyless boundary cannot persist that position.
     const assignedIds = new Set(assignments.map(({ id }) => id));
     let hasFrozenKeylessBefore = false;
     let hasAssignedBefore = false;
-    for (const id of order) {
+    for (const id of peers) {
       const isFrozenKeyless = !writable.has(id) && keysById.get(id) == null;
       const isAssigned = assignedIds.has(id);
       if (

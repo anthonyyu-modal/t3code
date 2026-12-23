@@ -1611,8 +1611,12 @@ describe("sidebar thread group collapse", () => {
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
     await expect.element(screen.getByText("settled side chat")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByText("live side chat"));
     const parent = scopeThreadRef(proj.environmentId, ThreadId.make("active-1"));
+    // A sibling outside the measured sortable row gets left behind when other threads slide past.
+    expect(
+      screen.getByText("live side chat").element().closest("[data-thread-item]"),
+    ).toHaveAttribute("data-thread-item", scopedThreadKey(parent));
+    await userEvent.click(screen.getByText("live side chat"));
     expect(
       selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, parent),
     ).toMatchObject({ kind: "thread", threadId: "live" });

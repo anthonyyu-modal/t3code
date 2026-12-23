@@ -629,6 +629,36 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("reorders past a pinned source without pinning its unpinned fork", () => {
+      const list: SidebarListItem[] = [
+        marker("pinned-header"),
+        row("first", "pinned"),
+        row("source", "pinned"),
+        { kind: "thread", key: "fork", parentKey: "source", section: "pinned" },
+        row("next", "pinned"),
+        marker("pinned-divider"),
+      ];
+      const target = resolveSidebarDropTarget(list, "first", "source")!;
+      expect(target.pinnedOrder).toEqual(["source", "fork", "first", "next"]);
+      const plan = planSidebarThreadDrop({
+        activeKey: "first",
+        activeSection: "pinned",
+        target,
+        pinnedOrder: ["first", "source", "fork", "next"],
+        activeOrder: [],
+        pinnedKeysById: new Map([
+          ["first", "a"],
+          ["source", "m"],
+          ["next", "t"],
+        ]),
+        activeKeysById: new Map(),
+        reorderableKeys: new Set(["first", "source", "fork", "next"]),
+      });
+      expect(plan.kind === "reorder-pinned" && plan.assignments).toEqual([
+        { id: "first", orderKey: pinOrderKeyBetween("m", "t") },
+      ]);
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

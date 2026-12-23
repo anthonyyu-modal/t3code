@@ -19,7 +19,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
@@ -52,7 +52,7 @@ import {
   type ThreadGroupDestination,
 } from "../Sidebar.logic";
 import {
-  SIDEBAR_GROUP_DRAG_OFFSET,
+  useCarriedRowOffset,
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
   SnoozeWakeLabel,
@@ -329,21 +329,7 @@ export function SidebarThreadGroup(props: {
   });
   const [cutOffName, setCutOffName] = useState<string | null>(null);
   const dragging = isDragging && !props.contextDrag;
-  const offset = dragging ? (transform?.y ?? 0) : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the lifted heading's offset to its member rows, so they move in the same frame
-  useLayoutEffect(() => {
-    const keys = new Set(
-      members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id))),
-    );
-    for (
-      let row = node.current?.nextElementSibling;
-      row instanceof HTMLElement && keys.has(row.dataset.threadItem ?? "");
-      row = row.nextElementSibling
-    ) {
-      if (offset === null) row.style.removeProperty(SIDEBAR_GROUP_DRAG_OFFSET);
-      else row.style.setProperty(SIDEBAR_GROUP_DRAG_OFFSET, `${offset}px`);
-    }
-  }, [members, node, offset]);
+  useCarriedRowOffset(node, dragging ? (transform?.y ?? 0) : null);
   return (
     <li
       ref={setNodeRef}

@@ -67,6 +67,7 @@ import {
 import {
   memo,
   Fragment,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -611,14 +612,30 @@ export function sidebarCardHeightRem(input: {
   );
 }
 
+/**
+ * Move carried rows in the same frame as the source. Setting this on the list instead
+ * would restyle every row on each pointer move.
+ */
+const SIDEBAR_GROUP_DRAG_OFFSET = "--sidebar-group-drag-y";
+export function useCarriedRowOffset(
+  node: ReturnType<typeof useSortable>["node"],
+  offset: number | null,
+) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sync the lifted row's offset to its visible descendants
+  useLayoutEffect(() => {
+    if (offset === null) return;
+    for (
+      let row = node.current?.nextElementSibling;
+      row instanceof HTMLElement && row.hasAttribute("data-follows-drag");
+      row = row.nextElementSibling
+    ) {
+      row.style.setProperty(SIDEBAR_GROUP_DRAG_OFFSET, `${offset}px`);
+    }
+  }, [node, offset]);
+}
+
 // useSortable memoizes on its `disabled` object, so a fresh one per render
 // re-renders every row and marker on each sidebar update.
-/**
- * The offset of the group heading being dragged, set on each of its member rows. The heading
- * writes it in the commit that moves it, so the group moves in one frame. On the list, each move
- * would restyle every row.
- */
-export const SIDEBAR_GROUP_DRAG_OFFSET = "--sidebar-group-drag-y";
 export const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
 export const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
 
@@ -637,7 +654,7 @@ export function SortableThreadRow(
     rowProps.thread.environmentId,
     AuthOrchestrationOperateScope,
   );
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
     disabled:
       sortableDisabled || !canOperateThread
@@ -645,6 +662,7 @@ export function SortableThreadRow(
         : SIDEBAR_SORTABLE_DRAG_ENABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
+  useCarriedRowOffset(node, isDragging && !contextDrag ? (transform?.y ?? 0) : null);
   // dnd-kit memoizes each field but not the bag, so the memoized row would
   // rerender on every shell update without this.
   const bag = {
@@ -885,8 +903,8 @@ type SidebarThreadRowProps = {
   forkDepth?: number | undefined;
   groupContinues?: boolean | undefined;
   parentContinues?: boolean | undefined;
-  /** The heading of this row's group is being dragged, and the row moves with it. */
-  followsGroupDrag?: boolean | undefined;
+  /** This row follows a dragged group heading or fork source. */
+  followsDrag?: boolean | undefined;
   /** While this row is dragged: whether the drop puts it in a group. Null when it is not dragged. */
   dragInGroup?: boolean | null | undefined;
   /** Outline rows: the open thread is in this group. */
@@ -904,6 +922,8 @@ type SidebarThreadRowProps = {
   multiplePullRequestsSupported: boolean;
   isPinned: boolean;
   sortable?: SortableThreadRowBag | undefined;
+  /** Side chats share the row's measured height and move with it. */
+  children?: ReactNode;
   dropVerb: SidebarDropVerb | null;
   dragOverPinned: boolean;
   sweepAction: SidebarSweepAction | null;
@@ -1331,15 +1351,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const sortableRootProps = sortable
     ? {
         ref: sortable.setNodeRef,
+        "data-follows-drag": props.followsDrag || undefined,
         style: {
-          transform: props.followsGroupDrag
+          transform: props.followsDrag
             ? `translate3d(0, var(${SIDEBAR_GROUP_DRAG_OFFSET}, 0px), 0)`
             : CSS.Translate.toString(sortable.transform),
-          transition: props.followsGroupDrag ? "none" : sortable.transition,
+          transition: props.followsDrag ? "none" : sortable.transition,
           // A zero-height boundary also makes dnd-kit scale the source to
           // zero. Only projected peers use scaleY as a visibility sentinel.
           visibility:
-            !sortable.isDragging && !props.followsGroupDrag && sortable.transform?.scaleY === 0
+            !sortable.isDragging && !props.followsDrag && sortable.transform?.scaleY === 0
               ? ("hidden" as const)
               : undefined,
         },
@@ -1911,8 +1932,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         className={cn(
           "list-none",
           !outline && skipOffscreenClassName,
-          sortable?.isDragging && "relative z-20",
-          props.followsGroupDrag && "z-20 bg-sidebar",
+          sortable?.isDragging && "relative z-20 bg-sidebar",
+          props.followsDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) &&
             (indent === 2 ? "ps-15" : indent === 1 ? "ps-10" : "ps-5"),
@@ -2185,6 +2206,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
+        {props.children}
       </li>
     );
   }
@@ -2198,8 +2220,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
-        sortable?.isDragging && "relative z-20",
+        "list-none py-0.5",
+        !props.children && "[content-visibility:auto]",
+        sortable?.isDragging && "relative z-20 bg-sidebar",
         props.dragInGroup && "ps-5",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
@@ -2380,6 +2403,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
         </div>
       </ThreadHoverCardTrigger>
+      {props.children}
     </li>
   );
 });
