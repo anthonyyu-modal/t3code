@@ -14,6 +14,11 @@ name: Fork Release
 
 on:
   workflow_dispatch:
+    inputs:
+      use_macos_15:
+        description: Use the macOS 15 arm64 image if macOS 26 runners are unavailable
+        type: boolean
+        default: false
 
 concurrency:
   group: fork-release
@@ -120,7 +125,7 @@ jobs:
       clerk_cli_oauth_client_id: ""
       relay_url: ""
       label: macOS arm64
-      runner: macos-26
+      runner: ${{ inputs.use_macos_15 && 'macos-15' || 'macos-26' }}
       platform: mac
       target: dmg
       arch: arm64
